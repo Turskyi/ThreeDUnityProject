@@ -14,8 +14,14 @@ public class ItemCollector : MonoBehaviour
         {
             Destroy(other.gameObject);
             coins++;
-            coinsText.text = "Coins: " + coins;
-            collectionSound.Play();
+            if (coinsText != null)
+            {
+                coinsText.text = "Coins: " + coins;
+            }
+            if (collectionSound != null)
+            {
+                collectionSound.Play();
+            }
         }
     }
 }
