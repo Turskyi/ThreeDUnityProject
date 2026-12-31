@@ -8,6 +8,8 @@ TagManager:
   - Enemy Head
   - Coin
   - Traps
+  - Player
+  - MainCamera
   layers:
   - Default
   - TransparentFX

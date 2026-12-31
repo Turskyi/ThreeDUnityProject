@@ -89,6 +89,7 @@ To update and release the live web version hosted on **[unitythreedgame.web.app]
 
 3. **Automated CI/CD Deployment:**
    * GitHub Actions automatically deploys the compiled WebGL files in `build/` directly to **[unitythreedgame.web.app](https://unitythreedgame.web.app)** after every push to `main`!
+   * **GitHub Secrets Configuration:** Firebase has deprecated legacy `FIREBASE_TOKEN` auth in favor of Service Account authentication. Ensure your GitHub Repository Secret `GCP_SA_KEY` or `FIREBASE_SERVICE_ACCOUNT` contains the Firebase Service Account Key JSON with *Firebase Hosting Admin* role permissions.
 
 ---
 

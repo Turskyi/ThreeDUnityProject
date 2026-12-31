@@ -10,11 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repo
-        uses: actions/checkout@main
+        uses: actions/checkout@v4
       - name: Deploy to Firebase hosting
         uses: w9jds/firebase-action@master
         with:
-          args: deploy --only hosting --public build
+          args: deploy --only hosting
         env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY || secrets.FIREBASE_SERVICE_ACCOUNT || secrets.FIREBASE_TOKEN }}
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           PROJECT_ID: unitythreedgame
