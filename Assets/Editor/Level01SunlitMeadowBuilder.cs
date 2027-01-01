@@ -34,6 +34,14 @@ public static class Level01SunlitMeadowBuilder
 
     private const int GroundLayer = 6;
     private const float PlayerMoveSpeed = 5.0f;
+
+    // Third-person framing: cleanly elevated above and behind Dim with a ~20 deg
+    // downward tilt so the player always sees the jump ahead. Kept in one place so
+    // the camera setup and verification shots stay in lockstep.
+    private static readonly Vector3 CameraFollowOffset = new Vector3(0f, 2.5f, -4.5f);
+    private const float CameraLookAtHeight = 0.85f;
+    private const float CameraLookAheadDistance = 3.2f;
+    private const float CameraFieldOfView = 60f;
     private const float PlayerJumpForce = 5.0f;
     private const float Gravity = 9.81f;
 
@@ -41,6 +49,7 @@ public static class Level01SunlitMeadowBuilder
     private static int enemyCount;
     private static int movingPlatformCount;
     private static int validationErrors;
+    private static int sightlineErrors;
     private static Mesh beveledCubeMesh;
 
     private struct MeadowMats
@@ -118,6 +127,34 @@ public static class Level01SunlitMeadowBuilder
         public float topY;
     }
 
+    // Walking samples the follow camera takes along the full route; used to audit
+    // the forward sightline corridor for large decorative rings/arches.
+    private static readonly Vector3[] SightlineSamples =
+    {
+        new Vector3(0f, 0.62f, -1.2f),
+        new Vector3(0f, 0.15f, 7.4f),
+        new Vector3(-0.4f, 0.45f, 13.4f),
+        new Vector3(0.6f, 0.9f, 19.6f),
+        new Vector3(0.2f, 1.0f, 25.0f),
+        new Vector3(0f, 1.6f, 31.4f),
+        new Vector3(0f, 2.2f, 38.2f),
+        new Vector3(0f, 2.35f, 43.6f),
+        new Vector3(0f, 2.5f, 50.6f),
+        new Vector3(0f, 2.6f, 56.4f),
+        new Vector3(0f, 4.1f, 62.6f),
+        new Vector3(0f, 4.3f, 68.8f),
+        new Vector3(-3.4f, 4.7f, 76.6f),
+        new Vector3(0.8f, 5.1f, 81.4f),
+        new Vector3(-1.6f, 5.5f, 86.2f),
+        new Vector3(0f, 5.7f, 92.6f),
+        new Vector3(-2.2f, 5.9f, 99.6f),
+        new Vector3(0f, 6.15f, 105.2f),
+        new Vector3(0f, 6.6f, 110.4f),
+        new Vector3(2.4f, 7.0f, 114.8f),
+        new Vector3(-1.2f, 7.25f, 119.8f),
+        new Vector3(0f, 7.7f, 126.2f)
+    };
+
     // =========================================================================
     // ENTRY POINTS
     // =========================================================================
@@ -140,6 +177,7 @@ public static class Level01SunlitMeadowBuilder
             enemyCount = 0;
             movingPlatformCount = 0;
             validationErrors = 0;
+            sightlineErrors = 0;
 
             EnsureDirectory(ModelsDir);
             EnsureDirectory(MaterialsDir);
@@ -199,9 +237,16 @@ public static class Level01SunlitMeadowBuilder
                 Debug.Log("[Level01 JumpCheck] " + line);
             }
 
+            // Sightline audit: no big ring/arch/lintel may cut the centre 40% of the
+            // follow-cam frame from any walking sample. Counted with jump errors so a
+            // broken corridor fails the build.
+            sightlineErrors = AuditCameraSightlineCorridor(worldRoot);
+            validationErrors += sightlineErrors;
+
             if (validationErrors > 0)
             {
-                Debug.LogError($"[Level01SunlitMeadowBuilder] Found {validationErrors} jump reachability error(s)!");
+                Debug.LogError($"[Level01SunlitMeadowBuilder] Found {validationErrors} validation error(s) " +
+                    $"(jump/sightline).");
             }
 
             player.transform.SetParent(null);
@@ -217,9 +262,12 @@ public static class Level01SunlitMeadowBuilder
             Debug.Log(
                 $"[Level01SunlitMeadowBuilder] Built '{ScenePath}' successfully! " +
                 $"Collectibles={collectibleCount}, Enemies={enemyCount}, " +
-                $"MovingPlatforms={movingPlatformCount}, JumpErrors={validationErrors}"
+                $"MovingPlatforms={movingPlatformCount}, SightlineErrors={sightlineErrors}, " +
+                $"JumpErrors={validationErrors - sightlineErrors}"
             );
 
+            // captureScreenshots is only wired to BuildAndVerify so normal menu
+            // rebuilds stay fast; the sightline audit above runs on every build.
             if (captureScreenshots)
             {
                 CaptureVerificationScreenshots(player);
@@ -251,16 +299,18 @@ public static class Level01SunlitMeadowBuilder
         PlaceSunflowerGlade(root, new Vector3(-3.1f, 0f, -2.2f), 1.05f, mats, 0.2f);
         PlaceSunflowerGlade(root, new Vector3(3.2f, 0f, 1.6f), 0.95f, mats, 1.1f);
         PlaceSunflowerGlade(root, new Vector3(2.4f, 0f, -3.0f), 0.80f, mats, 2.2f);
-        PlaceCrystalCluster(root, new Vector3(-3.6f, 0f, 2.8f), 1.15f, mats.crystalGold, meshes);
+        PlaceCrystalCluster(root, new Vector3(-3.6f, 0f, 1.4f), 1.15f, mats.crystalGold, meshes);
         PlaceCrystalCluster(root, new Vector3(3.4f, 0f, -2.7f), 0.92f, mats.crystalEmerald, meshes);
         PlaceRockOutcrop(root, new Vector3(-1.6f, 0f, 3.2f), 0.85f, mats, meshes, 14f);
         PlaceRockOutcrop(root, new Vector3(4.05f, 0f, 3.1f), 0.65f, mats, meshes, -35f);
         PlaceTrailSignpost(root, new Vector3(-2.3f, 0f, 3.0f), mats);
-        PlaceTrypillianPillar(root, new Vector3(-4.15f, 0f, 4.1f), 1.0f, mats, meshes, 0f);
-        PlaceTrypillianPillar(root, new Vector3(4.15f, 0f, 4.1f), 1.0f, mats, meshes, 180f);
+        // Spawn-flank pillars stay on the outer corners, never in the lens.
+        PlaceTrypillianPillar(root, new Vector3(-4.15f, 0f, 3.8f), 0.85f, mats, meshes, 0f);
+        PlaceTrypillianPillar(root, new Vector3(4.15f, 0f, 3.8f), 0.85f, mats, meshes, 180f);
 
-        // Opening Pysanka Sun Compass on the spawn meadow
-        CreatePysankaCompass(root, new Vector3(0f, 1.08f, 2.6f), mats, meshes, 0.0f);
+        // Opening Pysanka Sun Compass: keeps the route centre lane clear of rings
+        // and avoids overlapping the rock outcrop and trail signpost on the left.
+        CreatePysankaCompass(root, new Vector3(2.1f, 1.08f, 2.0f), mats, meshes, 0.0f);
 
         // First beaver-dam log stepping island (teaches the hop across the gap)
         PlatformRecord log1 = CreateMovingLogPlatform(
@@ -269,7 +319,8 @@ public static class Level01SunlitMeadowBuilder
             new[] { new Vector3(-2.4f, 0.15f, 7.4f), new Vector3(2.4f, 0.15f, 7.4f) },
             4.0f, 3.0f, 0.20f, mats, meshes
         );
-        CreatePysankaCompass(root, new Vector3(0f, 1.25f, 7.4f), mats, meshes, 0.9f);
+        // Optional pick-up: score it at the log's side, never in the jump sightline.
+        CreatePysankaCompass(root, new Vector3(-2.35f, 1.25f, 8.9f), mats, meshes, 0.9f);
         ValidateJump(log, "Start Meadow -> BeaverLog 1 (nearest)", start,
             new PlatformRecord { name = log1.name, center = new Vector3(0f, 0.15f, 7.4f), halfW = log1.halfW, halfD = log1.halfD, topY = 0.15f });
 
@@ -278,7 +329,7 @@ public static class Level01SunlitMeadowBuilder
         PlaceSunflowerGlade(root, new Vector3(-2.2f, 0.45f, 14.6f), 0.92f, mats, 2.0f);
         PlaceCrystalCluster(root, new Vector3(1.6f, 0.45f, 14.9f), 0.85f, mats.crystalCyan, meshes);
         PlaceRockOutcrop(root, new Vector3(2.1f, 0.45f, 12.0f), 0.55f, mats, meshes, 40f);
-        CreatePysankaCompass(root, new Vector3(-0.4f, 1.55f, 13.4f), mats, meshes, 1.7f);
+        CreatePysankaCompass(root, new Vector3(-0.4f, 1.55f, 15.4f), mats, meshes, 1.7f);
         ValidateJump(log, "BeaverLog 1 (nearest) -> Sunflower Step", log1, step1);
 
         // Optional west bonus perch with extra crystal gems
@@ -293,7 +344,7 @@ public static class Level01SunlitMeadowBuilder
         PlatformRecord step2 = CreateMeadowIsland(root, "Z1_RhythmLogIsle", new Vector3(0.6f, 0.9f, 19.6f), 5.0f, 4.4f, 2.6f, mats, meshes, true);
         PlaceCrystalCluster(root, new Vector3(2.4f, 0.9f, 18.2f), 0.85f, mats.crystalEmerald, meshes);
         PlaceRockOutcrop(root, new Vector3(-1.6f, 0.9f, 20.6f), 0.6f, mats, meshes, 20f);
-        CreatePysankaCompass(root, new Vector3(0.6f, 2.0f, 19.6f), mats, meshes, 2.4f);
+        CreatePysankaCompass(root, new Vector3(0.6f, 2.0f, 21.4f), mats, meshes, 2.4f);
         ValidateJump(log, "Sunflower Step -> Rhythm Log Isle", step1, step2);
 
         // Second swaying beaver-dam log crossing toward the first enemy meadow
@@ -305,14 +356,14 @@ public static class Level01SunlitMeadowBuilder
         );
         ValidateJump(log, "Rhythm Log Isle -> BeaverLog 2 (nearest)", step2, log2);
 
-        // Zone 1 exit gate: Trypillian boundary terrace
-        PlatformRecord gate = CreateTrypillianTerrace(root, "Z1_BoundaryGateIsle", new Vector3(0.0f, 1.6f, 31.4f), 7.6f, 6.0f, mats, meshes);
-        PlaceTrypillianGateArch(root, new Vector3(0f, 1.6f, 33.2f), 5.0f, 4.2f, mats, meshes);
-        PlaceSunflowerGlade(root, new Vector3(-2.9f, 1.6f, 29.8f), 0.86f, mats, 0.5f);
-        PlaceSunflowerGlade(root, new Vector3(2.9f, 1.6f, 29.8f), 0.86f, mats, 1.8f);
-        PlaceTrypillianPillar(root, new Vector3(-3.7f, 1.6f, 33.6f), 1.15f, mats, meshes, 0f);
-        PlaceTrypillianPillar(root, new Vector3(3.7f, 1.6f, 33.6f), 1.15f, mats, meshes, 180f);
-        CreatePysankaCompass(root, new Vector3(0f, 2.65f, 30.6f), mats, meshes, 3.1f);
+        // Zone 1 exit gate: Trypillian boundary terrace.
+        // Widened so the flanking gate pillars sit fully grounded on the outer
+        // north corners, framing the approach without blocking the sightline.
+        PlatformRecord gate = CreateTrypillianTerrace(root, "Z1_BoundaryGateIsle", new Vector3(0.0f, 1.6f, 31.4f), 8.4f, 6.0f, mats, meshes);
+        PlaceTrypillianGateArch(root, new Vector3(0f, 1.6f, 33.7f), 7.2f, 4.2f, mats, meshes);
+        PlaceSunflowerGlade(root, new Vector3(-3.3f, 1.6f, 29.8f), 0.86f, mats, 0.5f);
+        PlaceSunflowerGlade(root, new Vector3(3.3f, 1.6f, 29.8f), 0.86f, mats, 1.8f);
+        CreatePysankaCompass(root, new Vector3(2.35f, 2.65f, 32.4f), mats, meshes, 3.1f);
         ValidateJump(log, "BeaverLog 2 (nearest) -> Boundary Gate Isle", log2, gate);
 
         // Decorative floating rock islets below Zone 1
@@ -325,12 +376,14 @@ public static class Level01SunlitMeadowBuilder
     // =========================================================================
     private static void BuildZone2(Transform root, MeadowMats mats, MeadowMeshes meshes, List<string> log)
     {
-        PlatformRecord prevGate = new PlatformRecord { name = "Z1_BoundaryGateIsle", center = new Vector3(0f, 1.6f, 31.4f), halfW = 3.8f, halfD = 3.0f, topY = 1.6f };
+        PlatformRecord prevGate = new PlatformRecord { name = "Z1_BoundaryGateIsle", center = new Vector3(0f, 1.6f, 31.4f), halfW = 4.2f, halfD = 3.0f, topY = 1.6f };
 
-        // Log Crossing entry dock
-        PlatformRecord dock = CreateMeadowIsland(root, "Z2_LogCrossingDock", new Vector3(0f, 2.2f, 38.2f), 6.6f, 4.4f, 2.8f, mats, meshes, true);
-        PlaceSunflowerGlade(root, new Vector3(-2.6f, 2.2f, 39.0f), 0.84f, mats, 0.3f);
-        PlaceSymmetricalTrypillianPillars(root, new Vector3(0f, 2.2f, 40.3f), 3.6f, 1.1f, mats, meshes);
+        // Log Crossing entry dock (widened so flanking pillars stay firmly grounded)
+        PlatformRecord dock = CreateMeadowIsland(root, "Z2_LogCrossingDock", new Vector3(0f, 2.2f, 38.2f), 8.8f, 4.4f, 2.8f, mats, meshes, true);
+        PlaceSunflowerGlade(root, new Vector3(-3.2f, 2.2f, 38.6f), 0.84f, mats, 0.3f);
+        // Gateway pillars flank the dock edges, well outside the ferry sightline:
+        // 7.6 m apart keeps them grounded on the outer corners and clear of the lens.
+        PlaceSymmetricalTrypillianPillars(root, new Vector3(0f, 2.2f, 39.8f), 7.6f, 1.1f, mats, meshes);
         ValidateJump(log, "Boundary Gate -> Log Crossing Dock", prevGate, dock);
 
         // A three-beaver-log ferry that glides in a gentle triangle
@@ -345,17 +398,19 @@ public static class Level01SunlitMeadowBuilder
             },
             3.8f, 3.0f, 0.26f, mats, meshes
         );
-        CreatePysankaCompass(root, new Vector3(0f, 3.45f, 44.4f), mats, meshes, 0.8f);
+        CreatePysankaCompass(root, new Vector3(2.3f, 3.45f, 45.6f), mats, meshes, 0.8f);
         ValidateJump(log, "Log Crossing Dock -> Ferry A (near)", dock,
             new PlatformRecord { name = ferryA.name, center = new Vector3(-1.4f, 2.35f, 43.6f), halfW = ferryA.halfW, halfD = ferryA.halfD, topY = 2.35f });
 
-        // Mid bridge terrace where the two log ferries meet
-        PlatformRecord mid = CreateMeadowIsland(root, "Z2_MidBridgeTerrace", new Vector3(0f, 2.5f, 50.6f), 6.4f, 5.0f, 2.9f, mats, meshes, true);
-        PlaceSunflowerGlade(root, new Vector3(2.2f, 2.5f, 49.6f), 0.86f, mats, 1.2f);
-        PlaceRockOutcrop(root, new Vector3(-2.4f, 2.5f, 52.0f), 0.78f, mats, meshes, 28f);
-        PlaceTrypillianPillar(root, new Vector3(-2.95f, 2.5f, 48.7f), 1.25f, mats, meshes, 15f);
-        PlaceTrypillianPillar(root, new Vector3(2.95f, 2.5f, 48.7f), 1.25f, mats, meshes, -15f);
-        CreatePysankaCompass(root, new Vector3(0f, 3.6f, 50.6f), mats, meshes, 1.5f);
+        // Mid bridge terrace where the two log ferries meet (widened to ground flanking pillars)
+        PlatformRecord mid = CreateMeadowIsland(root, "Z2_MidBridgeTerrace", new Vector3(0f, 2.5f, 50.6f), 9.6f, 5.0f, 2.9f, mats, meshes, true);
+        PlaceSunflowerGlade(root, new Vector3(3.1f, 2.5f, 50.2f), 0.86f, mats, 1.2f);
+        PlaceRockOutcrop(root, new Vector3(-3.3f, 2.5f, 52.0f), 0.78f, mats, meshes, 28f);
+        // Entry pillars sit grounded on the terrace's outer south corners, framing
+        // the arriving ferry without floating or entering the centre sightline.
+        PlaceTrypillianPillar(root, new Vector3(-4.1f, 2.5f, 48.8f), 1.25f, mats, meshes, 15f);
+        PlaceTrypillianPillar(root, new Vector3(4.1f, 2.5f, 48.8f), 1.25f, mats, meshes, -15f);
+        CreatePysankaCompass(root, new Vector3(2.0f, 3.6f, 51.8f), mats, meshes, 1.5f);
         ValidateJump(log, "Ferry A (apex) -> Mid Bridge Terrace",
             new PlatformRecord { name = ferryA.name, center = new Vector3(0f, 2.35f, 46.2f), halfW = ferryA.halfW, halfD = ferryA.halfD, topY = 2.35f }, mid);
 
@@ -371,7 +426,7 @@ public static class Level01SunlitMeadowBuilder
         // Log Crossing exit rock ledge, leads to the stomp meadow
         PlatformRecord exitLedge = CreateRockyShelf(root, "Z2_LogCrossingExit", new Vector3(0.0f, 4.1f, 62.6f), 6.0f, 4.8f, mats, meshes);
         PlaceSunflowerGlade(root, new Vector3(-2.4f, 4.1f, 63.8f), 0.82f, mats, 0.9f);
-        CreatePysankaCompass(root, new Vector3(0f, 5.15f, 62.6f), mats, meshes, 2.7f);
+        CreatePysankaCompass(root, new Vector3(2.15f, 5.15f, 63.9f), mats, meshes, 2.7f);
         ValidateJump(log, "Log Elevator (top) -> Log Crossing Exit",
             new PlatformRecord { name = logLift.name, center = new Vector3(0f, 4.0f, 56.4f), halfW = logLift.halfW, halfD = logLift.halfD, topY = 4.0f }, exitLedge);
 
@@ -387,8 +442,8 @@ public static class Level01SunlitMeadowBuilder
     {
         PlatformRecord prevExit = new PlatformRecord { name = "Z2_LogCrossingExit", center = new Vector3(0f, 4.1f, 62.6f), halfW = 3.0f, halfD = 2.4f, topY = 4.1f };
 
-        // Stomp Meadow arena
-        PlatformRecord arena = CreateMeadowIsland(root, "Z3_StompMeadowArena", new Vector3(0.0f, 4.3f, 68.8f), 8.6f, 7.2f, 3.4f, mats, meshes, true);
+        // Stomp Meadow arena (widened so the checkpoint shrine pillars sit cleanly inside the edges)
+        PlatformRecord arena = CreateMeadowIsland(root, "Z3_StompMeadowArena", new Vector3(0.0f, 4.3f, 68.8f), 9.6f, 7.2f, 3.4f, mats, meshes, true);
         ValidateJump(log, "Log Crossing Exit -> Stomp Meadow Arena", prevExit, arena);
 
         // Patrolling Sun-Mask enemy with stompable head
@@ -397,15 +452,15 @@ public static class Level01SunlitMeadowBuilder
             new[] { new Vector3(-2.6f, 4.3f, 68.8f), new Vector3(2.6f, 4.3f, 68.8f) },
             0.17f, mats
         );
-        PlaceSymmetricalTrypillianPillars(root, new Vector3(0f, 4.3f, 71.6f), 4.0f, 1.15f, mats, meshes);
-        PlaceSunflowerGlade(root, new Vector3(-3.3f, 4.3f, 67.0f), 0.88f, mats, 0.4f);
-        PlaceSunflowerGlade(root, new Vector3(3.3f, 4.3f, 67.0f), 0.88f, mats, 1.6f);
-        PlaceRockOutcrop(root, new Vector3(3.5f, 4.3f, 70.4f), 0.70f, mats, meshes, -20f);
-        CreatePysankaCompass(root, new Vector3(0f, 5.35f, 68.8f), mats, meshes, 0.6f);
+        PlaceSunflowerGlade(root, new Vector3(-3.9f, 4.3f, 67.0f), 0.88f, mats, 0.4f);
+        PlaceSunflowerGlade(root, new Vector3(3.9f, 4.3f, 67.0f), 0.88f, mats, 1.6f);
+        PlaceRockOutcrop(root, new Vector3(3.9f, 4.3f, 70.2f), 0.70f, mats, meshes, -20f);
+        CreatePysankaCompass(root, new Vector3(2.2f, 5.35f, 67.0f), mats, meshes, 0.6f);
 
-        // Checkpoint shrine (Rombichno!) on the meadow's north edge
-        BuildCheckpointShrine(root, new Vector3(0f, 4.3f, 72.4f), mats, meshes, checkpointAudio);
-        CreatePysankaCompass(root, new Vector3(2.6f, 5.35f, 72.0f), mats, meshes, 1.9f);
+        // Checkpoint shrine (Rombichno!) set inside the meadow's north edge so its
+        // flanking pillars stay firmly grounded without overlapping extra pillars.
+        BuildCheckpointShrine(root, new Vector3(0f, 4.3f, 71.5f), mats, meshes, checkpointAudio);
+        CreatePysankaCompass(root, new Vector3(2.6f, 5.35f, 71.6f), mats, meshes, 1.9f);
 
         // Boulder-step path onward: rocky granite ledges
         PlatformRecord rock1 = CreateRockyShelf(root, "Z3_BoulderStep_1", new Vector3(-3.4f, 4.7f, 76.6f), 3.6f, 3.4f, mats, meshes);
@@ -414,7 +469,7 @@ public static class Level01SunlitMeadowBuilder
 
         PlatformRecord rock2 = CreateRockyShelf(root, "Z3_BoulderStep_2", new Vector3(0.8f, 5.1f, 81.4f), 3.6f, 3.4f, mats, meshes);
         PlaceSunflowerGlade(root, new Vector3(1.8f, 5.1f, 82.4f), 0.78f, mats, 0.8f);
-        CreatePysankaCompass(root, new Vector3(0.8f, 6.15f, 81.4f), mats, meshes, 2.3f);
+        CreatePysankaCompass(root, new Vector3(-0.2f, 6.15f, 82.4f), mats, meshes, 2.3f);
         ValidateJump(log, "Boulder Step 1 -> Boulder Step 2", rock1, rock2);
 
         PlatformRecord rock3 = CreateRockyShelf(root, "Z3_BoulderStep_3", new Vector3(-1.6f, 5.5f, 86.2f), 3.8f, 3.6f, mats, meshes);
@@ -429,21 +484,24 @@ public static class Level01SunlitMeadowBuilder
     {
         PlatformRecord prevRock = new PlatformRecord { name = "Z3_BoulderStep_3", center = new Vector3(-1.6f, 5.5f, 86.2f), halfW = 1.9f, halfD = 1.8f, topY = 5.5f };
 
-        // Sunflower Glade Terrace — the grandest sunflower field in the level
+        // Sunflower Glade Terrace — the grandest sunflower field in the level.
+        // Every sunflower (including the Queen) hugs the left/right borders so the
+        // centre lane over the glade and its swaying log bridge stays unobstructed.
         PlatformRecord glade = CreateMeadowIsland(root, "Z4_SunflowerGladeTerrace", new Vector3(0.0f, 5.7f, 92.6f), 9.2f, 7.6f, 3.6f, mats, meshes, true);
         ValidateJump(log, "Boulder Step 3 -> Sunflower Glade Terrace", prevRock, glade);
 
-        PlaceSunflowerGlade(root, new Vector3(-3.4f, 5.7f, 90.6f), 1.08f, mats, 0.1f);
-        PlaceSunflowerGlade(root, new Vector3(3.4f, 5.7f, 90.6f), 1.08f, mats, 1.3f);
-        PlaceSunflowerGlade(root, new Vector3(-3.6f, 5.7f, 94.2f), 0.98f, mats, 2.5f);
-        PlaceSunflowerGlade(root, new Vector3(3.6f, 5.7f, 94.2f), 0.98f, mats, 3.1f);
-        PlaceSunflowerGlade(root, new Vector3(0.0f, 5.7f, 96.0f), 1.16f, mats, 0.7f);
+        PlaceSunflowerGlade(root, new Vector3(-3.9f, 5.7f, 90.6f), 1.08f, mats, 0.1f);
+        PlaceSunflowerGlade(root, new Vector3(3.9f, 5.7f, 90.6f), 1.08f, mats, 1.3f);
+        PlaceSunflowerGlade(root, new Vector3(-4.0f, 5.7f, 94.2f), 0.98f, mats, 2.5f);
+        PlaceSunflowerGlade(root, new Vector3(4.0f, 5.7f, 94.2f), 0.98f, mats, 3.1f);
+        PlaceSunflowerGlade(root, new Vector3(-4.0f, 5.7f, 95.6f), 1.10f, mats, 0.7f);
+        PlaceSunflowerGlade(root, new Vector3(4.0f, 5.7f, 95.6f), 1.10f, mats, 1.9f);
 
-        // The Sunflower Queen — a hero-scale sunflower at the glade heart
-        PlaceSunflowerQueen(root, new Vector3(0f, 5.7f, 94.9f), mats, meshes);
+        // The Sunflower Queen — a hero-scale sunflower standing guard on the glade's west border
+        PlaceSunflowerQueen(root, new Vector3(-4.1f, 5.7f, 92.6f), mats, meshes);
 
-        CreatePysankaCompass(root, new Vector3(-2.0f, 6.8f, 92.4f), mats, meshes, 0.5f);
-        CreatePysankaCompass(root, new Vector3(2.0f, 6.8f, 92.4f), mats, meshes, 1.7f);
+        CreatePysankaCompass(root, new Vector3(-2.9f, 6.8f, 91.2f), mats, meshes, 0.5f);
+        CreatePysankaCompass(root, new Vector3(2.9f, 6.8f, 91.2f), mats, meshes, 1.7f);
         PlaceCrystalCluster(root, new Vector3(-3.9f, 5.7f, 92.2f), 1.05f, mats.crystalGold, meshes);
         PlaceCrystalCluster(root, new Vector3(3.9f, 5.7f, 92.2f), 1.05f, mats.crystalCyan, meshes);
 
@@ -461,16 +519,18 @@ public static class Level01SunlitMeadowBuilder
             new[] { new Vector3(-2.2f, 5.9f, 99.6f), new Vector3(2.2f, 5.65f, 99.6f) },
             4.2f, 3.0f, 0.26f, mats, meshes
         );
-        CreatePysankaCompass(root, new Vector3(0f, 7.0f, 99.6f), mats, meshes, 2.8f);
+        // Pick-up for the moving bridge itself, scored on its side swing lane.
+        CreatePysankaCompass(root, new Vector3(2.9f, 7.0f, 99.6f), mats, meshes, 2.8f);
         ValidateJump(log, "Sunflower Glade -> Long Log Bridge", glade,
             new PlatformRecord { name = logBridge.name, center = new Vector3(-0.3f, 5.9f, 99.6f), halfW = logBridge.halfW, halfD = logBridge.halfD, topY = 5.9f });
 
-        // Upper ridge rock terrace
-        PlatformRecord ridge = CreateRockyShelf(root, "Z4_SunlitRidgeTerrace", new Vector3(0f, 6.15f, 105.2f), 7.2f, 5.6f, mats, meshes);
-        PlaceSunflowerGlade(root, new Vector3(-2.6f, 6.15f, 106.6f), 0.88f, mats, 1.1f);
-        PlaceRockOutcrop(root, new Vector3(2.8f, 6.15f, 106.4f), 0.85f, mats, meshes, 35f);
-        PlaceSymmetricalTrypillianPillars(root, new Vector3(0f, 6.15f, 107.2f), 3.2f, 1.0f, mats, meshes);
-        CreatePysankaCompass(root, new Vector3(0f, 7.2f, 105.2f), mats, meshes, 0.4f);
+        // Upper ridge rock terrace (widened for grounded flanking pillars)
+        PlatformRecord ridge = CreateRockyShelf(root, "Z4_SunlitRidgeTerrace", new Vector3(0f, 6.15f, 105.2f), 8.2f, 5.6f, mats, meshes);
+        PlaceSunflowerGlade(root, new Vector3(-3.1f, 6.15f, 106.4f), 0.88f, mats, 1.1f);
+        PlaceRockOutcrop(root, new Vector3(3.2f, 6.15f, 106.2f), 0.85f, mats, meshes, 35f);
+        // Boundary pillars sit grounded on the terrace's left/right edges.
+        PlaceSymmetricalTrypillianPillars(root, new Vector3(0f, 6.15f, 107.2f), 6.8f, 1.0f, mats, meshes);
+        CreatePysankaCompass(root, new Vector3(2.2f, 7.2f, 106.2f), mats, meshes, 0.4f);
         ValidateJump(log, "Long Log Bridge -> Sunlit Ridge Terrace", logBridge, ridge);
 
         // Optional secret side path: a high rock shelf with a waving meadow snail
@@ -492,7 +552,7 @@ public static class Level01SunlitMeadowBuilder
     // =========================================================================
     private static void BuildZone5(Transform root, MeadowMats mats, MeadowMeshes meshes, List<string> log)
     {
-        PlatformRecord prevRidge = new PlatformRecord { name = "Z4_SunlitRidgeTerrace", center = new Vector3(0f, 6.15f, 105.2f), halfW = 3.6f, halfD = 2.8f, topY = 6.15f };
+        PlatformRecord prevRidge = new PlatformRecord { name = "Z4_SunlitRidgeTerrace", center = new Vector3(0f, 6.15f, 105.2f), halfW = 4.1f, halfD = 2.8f, topY = 6.15f };
 
         // Summit approach rock steps
         PlatformRecord s1 = CreateRockyShelf(root, "Z5_SummitStone_1", new Vector3(0.0f, 6.6f, 110.4f), 3.8f, 3.4f, mats, meshes);
@@ -500,7 +560,7 @@ public static class Level01SunlitMeadowBuilder
 
         PlatformRecord s2 = CreateRockyShelf(root, "Z5_SummitStone_2", new Vector3(2.4f, 7.0f, 114.8f), 3.6f, 3.2f, mats, meshes);
         PlaceSunflowerGlade(root, new Vector3(3.4f, 7.0f, 115.6f), 0.76f, mats, 0.5f);
-        CreatePysankaCompass(root, new Vector3(2.4f, 8.05f, 114.8f), mats, meshes, 1.4f);
+        CreatePysankaCompass(root, new Vector3(2.4f, 8.05f, 115.9f), mats, meshes, 1.4f);
         ValidateJump(log, "Summit Stone 1 -> Summit Stone 2", s1, s2);
 
         // Swaying summit log step
@@ -527,8 +587,8 @@ public static class Level01SunlitMeadowBuilder
         PlaceTrypillianPillar(root, new Vector3(3.9f, 7.7f, 130.2f), 1.3f, mats, meshes, -10f);
         PlaceCrystalCluster(root, new Vector3(-4.6f, 7.7f, 126.4f), 1.4f, mats.crystalGold, meshes);
         PlaceCrystalCluster(root, new Vector3(4.6f, 7.7f, 126.4f), 1.4f, mats.crystalEmerald, meshes);
-        CreatePysankaCompass(root, new Vector3(-2.2f, 8.8f, 125.4f), mats, meshes, 0.8f);
-        CreatePysankaCompass(root, new Vector3(2.2f, 8.8f, 125.4f), mats, meshes, 2.0f);
+        CreatePysankaCompass(root, new Vector3(-3.2f, 8.8f, 124.4f), mats, meshes, 0.8f);
+        CreatePysankaCompass(root, new Vector3(3.2f, 8.8f, 124.4f), mats, meshes, 2.0f);
     }
 
     // =========================================================================
@@ -712,8 +772,11 @@ public static class Level01SunlitMeadowBuilder
             new Vector3(0f, 2.42f, 0f), new Vector3(1.0f, 0.22f, 1.0f), mats.trypillianClay);
         CreateMeshChild(pillar.transform, "SunOrb", PrimitiveType.Sphere,
             new Vector3(0f, 2.72f, 0f), new Vector3(0.42f, 0.42f, 0.42f), mats.sunGold);
+        // Finial halo: a jewel-scale ring hugging the orb. Kept small (0.34 -> ~0.68 m)
+        // so pillars read as ornamented posts and never as giant rings hovering over
+        // the platforming lane when the follow camera passes above them.
         CreateCustomMeshChild(pillar.transform, "SunRing", meshes.torusRing,
-            new Vector3(0f, 2.72f, 0f), new Vector3(0.72f, 0.72f, 0.72f), mats.sunGold)
+            new Vector3(0f, 2.72f, 0f), new Vector3(0.34f, 0.34f, 0.34f), mats.sunGold)
             .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
     }
 
@@ -722,17 +785,18 @@ public static class Level01SunlitMeadowBuilder
         PlaceTrypillianPillar(parent, center + new Vector3(-spacing * 0.5f, 0f, 0f), scale, mats, meshes, 0f);
         PlaceTrypillianPillar(parent, center + new Vector3(spacing * 0.5f, 0f, 0f), scale, mats, meshes, 180f);
 
-        // Simple golden sun lintel spanning the two pillars (reads as a Trypillian henge gate)
-        float lintelY = 2.95f * scale;
-        CreateMeshChild(parent, "TrypillianLintel", PrimitiveType.Cube,
-            center + new Vector3(0f, lintelY, 0f), new Vector3(spacing + 1.1f * scale, 0.26f * scale, 0.5f * scale), mats.trypillianClay);
-        CreateCustomMeshChild(parent, "TrypillianLintelSun", meshes.torusRing,
-            center + new Vector3(0f, lintelY + 0.62f * scale, 0f), Vector3.one * (0.95f * scale), mats.sunGold)
-            .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        // The two pillars stay separate (no lintel or ring strung between them): a
+        // spanning beam or floating sun-ring would cut across the centre sightline
+        // to the platforms ahead. The sun-orb + sun-ring finials on each pillar
+        // (added by PlaceTrypillianPillar) keep the Trypillian henge read.
     }
 
     private static void PlaceTrypillianGateArch(Transform parent, Vector3 baseCenter, float width, float height, MeadowMats mats, MeadowMeshes meshes)
     {
+        // Zone 1 boundary marker: two Trypillian gate pillars flanked wide to the
+        // left/right edges of the terrace. The old spanning ArchBeam and floating
+        // SunEmblem ring were removed because they sat directly over the centre
+        // lane the follow camera looks along, cutting the sightline to Zone 2.
         GameObject arch = new GameObject("Trypillian_GateArch");
         arch.transform.SetParent(parent);
         arch.transform.position = baseCenter;
@@ -745,12 +809,10 @@ public static class Level01SunlitMeadowBuilder
                 new Vector3(side * width * 0.5f, height + 0.15f, 0f), new Vector3(1.2f, 0.3f, 1.2f), mats.trypillianClay);
             CreateMeshChild(arch.transform, $"PaintedCollar_{side}", PrimitiveType.Cylinder,
                 new Vector3(side * width * 0.5f, height * 0.55f, 0f), new Vector3(0.86f, 0.09f, 0.86f), mats.trypillianPainted);
+            // Small sun-gold finial orb on each pillar cap (no ring, no beam).
+            CreateMeshChild(arch.transform, $"CapOrb_{side}", PrimitiveType.Sphere,
+                new Vector3(side * width * 0.5f, height + 0.52f, 0f), new Vector3(0.36f, 0.36f, 0.36f), mats.sunGold);
         }
-        CreateMeshChild(arch.transform, "ArchBeam", PrimitiveType.Cube,
-            new Vector3(0f, height + 0.45f, 0f), new Vector3(width + 1.8f, 0.52f, 1.0f), mats.trypillianClay);
-        CreateCustomMeshChild(arch.transform, "SunEmblem", meshes.torusRing,
-            new Vector3(0f, height + 1.55f, 0f), new Vector3(1.25f, 1.25f, 1.25f), mats.sunGold)
-            .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
     }
 
     private static void PlaceSunflowerGlade(Transform parent, Vector3 basePos, float scale, MeadowMats mats, float phase)
@@ -836,10 +898,11 @@ public static class Level01SunlitMeadowBuilder
         }
 
         // Golden halo ring behind the head
-        GameObject halo = CreateCustomMeshChild(queen.transform, "QueenHalo", meshes.torusRing,
-            new Vector3(0f, h, 0.22f), new Vector3(2.1f, 2.1f, 2.1f), mats.sunGold);
-        halo.transform.localRotation = Quaternion.Euler(-22f, 0f, 0f);
-        AddAmbientSpin(halo, new Vector3(0f, 0f, 14f), 0f);
+        // The Queen's former halo ring is replaced by a small golden sun-tip orb
+        // on the petal crown: no large hoop floats over the glade lane any more.
+        GameObject crownTip = CreateCustomMeshChild(queen.transform, "QueenCrownOrb", meshes.crystalOcta,
+            new Vector3(0f, h + 0.78f, 0.04f), new Vector3(0.20f, 0.28f, 0.20f), mats.sunGold);
+        AddAmbientSpin(crownTip, new Vector3(0f, 24f, 0f), 0.04f);
     }
 
     private static void PlaceCrystalCluster(Transform parent, Vector3 pos, float scale, Material mat, MeadowMeshes meshes)
@@ -918,23 +981,27 @@ public static class Level01SunlitMeadowBuilder
         shrine.transform.SetParent(parent);
         shrine.transform.position = baseCenter;
 
+        // Pillars stand on the meadow's outer borders so the checkpoint pad and
+        // the path onward to the boulder steps are fully visible through the
+        // centre lane. There is no lintel or ring strung across the lane: the
+        // floating Sun-Romb beacon marks the checkpoint from above instead.
+        const float pillarSpacing = 4.0f;
         for (int side = -1; side <= 1; side += 2)
         {
             CreateCustomMeshChild(shrine.transform, $"Pillar_{side}", meshes.flutedPillar,
-                new Vector3(side * 2.85f, 1.95f, 0.2f), new Vector3(0.55f, 3.9f, 0.55f), mats.trypillianIvory);
+                new Vector3(side * pillarSpacing, 1.95f, 0.2f), new Vector3(0.55f, 3.9f, 0.55f), mats.trypillianIvory);
             CreateMeshChild(shrine.transform, $"PillarCap_{side}", PrimitiveType.Cube,
-                new Vector3(side * 2.85f, 3.95f, 0.2f), new Vector3(1.1f, 0.3f, 1.1f), mats.trypillianClay);
+                new Vector3(side * pillarSpacing, 3.95f, 0.2f), new Vector3(1.1f, 0.3f, 1.1f), mats.trypillianClay);
         }
 
-        CreateMeshChild(shrine.transform, "Lintel", PrimitiveType.Cube,
-            new Vector3(0f, 4.2f, 0.2f), new Vector3(6.8f, 0.45f, 0.9f), mats.trypillianClay);
-
         GameObject leftFlame = CreateCustomMeshChild(shrine.transform, "BeaconFlame_L", meshes.crystalOcta,
-            new Vector3(-2.85f, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.crystalCyan);
+            new Vector3(-pillarSpacing, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.crystalCyan);
         GameObject rightFlame = CreateCustomMeshChild(shrine.transform, "BeaconFlame_R", meshes.crystalOcta,
-            new Vector3(2.85f, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.crystalCyan);
+            new Vector3(pillarSpacing, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.crystalCyan);
+        // Beacons are raised high and thin: the Sun-Romb floats above the pad at
+        // 6.6 m, clear of Dim's head and the sightline beyond.
         GameObject centerRomb = CreateCustomMeshChild(shrine.transform, "CenterRombBeacon", meshes.crystalOcta,
-            new Vector3(0f, 5.2f, 0.2f), new Vector3(0.85f, 1.15f, 0.85f), mats.crystalCyan);
+            new Vector3(0f, 6.6f, 0.2f), new Vector3(0.85f, 1.15f, 0.85f), mats.crystalCyan);
         AddAmbientSpin(centerRomb, new Vector3(0f, 48f, 0f), 0.18f);
 
         GameObject pad = CreateMeshChild(shrine.transform, "RombPad", PrimitiveType.Cube,
@@ -991,11 +1058,15 @@ public static class Level01SunlitMeadowBuilder
             AddAmbientSpin(brazier, new Vector3(0f, 55f, 0f), 0.16f);
         }
 
-        // Sandstone lintel + golden Sun-Ring halo behind the portal
+        // Sandstone lintel + compact golden Sun-Ring halo mounted on the lintel:
+        // it stays up in the arch's crown, so the final jump below is never obscured.
         CreateMeshChild(arch.transform, "ArchLintel", PrimitiveType.Cube,
             new Vector3(0f, 5.6f, 0f), new Vector3(6.8f, 0.5f, 1.0f), mats.trypillianClay);
+        // Golden Sun-Ring crest mounted vertically at the arch crown, well above
+        // the portal opening so the final jump reads straight through it.
         GameObject halo = CreateCustomMeshChild(arch.transform, "FinishSunHalo", meshes.torusRing,
-            new Vector3(0f, 3.0f, 1.05f), new Vector3(3.6f, 3.6f, 3.6f), mats.sunGold);
+            new Vector3(0f, 6.95f, 0.55f), new Vector3(1.25f, 1.25f, 1.6f), mats.sunGold);
+        halo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         AddAmbientSpin(halo, new Vector3(0f, 0f, 14f), 0f);
 
         // Flag pole + Ukrainian azure & gold hero flag (matching Level 3's pride of place)
@@ -1009,10 +1080,11 @@ public static class Level01SunlitMeadowBuilder
         flagPivot.transform.SetParent(arch.transform, false);
         flagPivot.transform.localPosition = new Vector3(0.12f, 4.9f, 0.55f);
         AddAmbientBobAndSway(flagPivot, 0f, 1f, new Vector3(0f, 10f, 0f), 2.4f, 0f);
+        // The banner flies from the top of the arch mast, clear of the portal.
         CreateCustomMeshChild(flagPivot.transform, "Flag_TopAzure", meshes.flagWave,
-            new Vector3(1.55f, 0.50f, 0f), new Vector3(3.1f, 1.0f, 1f), mats.flagAzure);
+            new Vector3(1.25f, 0.32f, 0f), new Vector3(2.4f, 0.62f, 1f), mats.flagAzure);
         CreateCustomMeshChild(flagPivot.transform, "Flag_BottomGold", meshes.flagWave,
-            new Vector3(1.55f, -0.50f, 0f), new Vector3(3.1f, 1.0f, 1f), mats.flagGold);
+            new Vector3(1.25f, -0.32f, 0f), new Vector3(2.4f, 0.62f, 1f), mats.flagGold);
 
         // Finish Trigger using existing Finish.cs (buildIndex + 1 -> Level02!)
         GameObject finish = new GameObject("Finish");
@@ -1023,9 +1095,11 @@ public static class Level01SunlitMeadowBuilder
         col.size = new Vector3(4.6f, 3.6f, 2.6f);
         finish.AddComponent<Finish>();
 
-        // Glowing golden portal threshold ring
+        // Glowing golden portal threshold: a compact, properly proportioned ring
+        // lying flat at the arch's foot, marking the finish line without ever
+        // reaching up into the follow camera's centre lane on the last jump.
         GameObject beam = CreateCustomMeshChild(finish.transform, "FinishPortalRing", meshes.torusRing,
-            new Vector3(0f, -0.4f, 0f), new Vector3(1.85f, 1.85f, 1.85f), mats.crystalGold);
+            new Vector3(0f, -1.78f, 0f), new Vector3(0.90f, 0.90f, 0.90f), mats.crystalGold);
         beam.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         AddAmbientSpin(beam, new Vector3(0f, 0f, 40f), 0.12f);
     }
@@ -1057,9 +1131,11 @@ public static class Level01SunlitMeadowBuilder
             Vector3.zero, new Vector3(0.32f, 0.32f, 0.32f), mats.sunGold)
             .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
-        // Orbiting brass compass ring + 4 cardinal sun-points
+        // Orbiting brass compass ring + 4 cardinal sun-points.
+        // Kept compact (radius ~0.29) so the collectible's ring reads as a jewel
+        // and never behaves like a large hoop in front of the camera.
         GameObject ring = CreateCustomMeshChild(visual.transform, "CompassRing", meshes.torusRing,
-            Vector3.zero, new Vector3(0.68f, 0.68f, 0.68f), mats.crystalGold);
+            Vector3.zero, new Vector3(0.40f, 0.40f, 0.40f), mats.crystalGold);
         ring.transform.localRotation = Quaternion.Euler(28f, 0f, 18f);
 
         for (int i = 0; i < 4; i++)
@@ -1092,7 +1168,7 @@ public static class Level01SunlitMeadowBuilder
         CreateCustomMeshChild(visual.transform, "GemBody", meshes.crystalOcta,
             Vector3.zero, new Vector3(0.46f, 0.72f, 0.46f), gemMat);
         GameObject halo = CreateCustomMeshChild(visual.transform, "GemHalo", meshes.torusRing,
-            Vector3.zero, new Vector3(0.56f, 0.56f, 0.56f), gemMat);
+            Vector3.zero, new Vector3(0.36f, 0.36f, 0.36f), gemMat);
         halo.transform.localRotation = Quaternion.Euler(65f, 0f, 0f);
     }
 
@@ -1359,9 +1435,13 @@ public static class Level01SunlitMeadowBuilder
 
     private static void PlacePineTree(Transform parent, Vector3 basePos, float scale, MeadowMats mats)
     {
+        // basePos is expressed in the parent island's local space (e.g. on the
+        // floating vista isles). Using world `position` here collapsed every
+        // isle's pines onto the world origin beside the spawn point, right in
+        // front of the camera, so `localPosition` is the correct assignment.
         GameObject pine = new GameObject("PineTree");
-        pine.transform.SetParent(parent);
-        pine.transform.position = basePos;
+        pine.transform.SetParent(parent, false);
+        pine.transform.localPosition = basePos;
         pine.transform.localScale = Vector3.one * scale;
 
         CreateMeshChild(pine.transform, "Trunk", PrimitiveType.Cylinder,
@@ -1579,7 +1659,7 @@ public static class Level01SunlitMeadowBuilder
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.Skybox;
         cam.backgroundColor = new Color(0.72f, 0.84f, 0.94f, 1f);
-        cam.fieldOfView = 60f;
+        cam.fieldOfView = CameraFieldOfView;
         cam.nearClipPlane = 0.3f;
         cam.farClipPlane = 900f;
         cam.depth = 0f;
@@ -1589,9 +1669,9 @@ public static class Level01SunlitMeadowBuilder
         DimCameraFollow follow = camObj.AddComponent<DimCameraFollow>();
         SerializedObject so = new SerializedObject(follow);
         so.FindProperty("target").objectReferenceValue = player.transform;
-        so.FindProperty("followOffset").vector3Value = new Vector3(0f, 6.6f, -8.6f);
-        so.FindProperty("lookAheadDistance").floatValue = 3.2f;
-        so.FindProperty("lookAtHeight").floatValue = 1.2f;
+        so.FindProperty("followOffset").vector3Value = CameraFollowOffset;
+        so.FindProperty("lookAheadDistance").floatValue = CameraLookAheadDistance;
+        so.FindProperty("lookAtHeight").floatValue = CameraLookAtHeight;
         so.FindProperty("positionSmoothTime").floatValue = 0.16f;
         so.FindProperty("rotationSmoothSpeed").floatValue = 8f;
         so.FindProperty("maxLeadSpeed").floatValue = 9f;
@@ -1599,9 +1679,9 @@ public static class Level01SunlitMeadowBuilder
 
         // Frame Dim cleanly from the very first rendered frame.
         Vector3 startAnchor = player.transform.position;
-        camObj.transform.position = startAnchor + new Vector3(0f, 6.6f, -8.6f);
+        camObj.transform.position = startAnchor + CameraFollowOffset;
         camObj.transform.rotation = Quaternion.LookRotation(
-            (startAnchor + Vector3.up * 1.2f) - camObj.transform.position,
+            (startAnchor + Vector3.up * CameraLookAtHeight) - camObj.transform.position,
             Vector3.up
         );
     }
@@ -1732,37 +1812,45 @@ public static class Level01SunlitMeadowBuilder
         GameObject camObj = new GameObject("_TempVerifyCamera");
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.Skybox;
-        cam.fieldOfView = 58f;
+        cam.fieldOfView = CameraFieldOfView;
         cam.nearClipPlane = 0.3f;
         cam.farClipPlane = 600f;
 
+        // 01 mirrors the exact runtime Main Camera framing at spawn (same follow
+        // offset, look-at point and FOV as DimCameraFollow) so the sightline test
+        // shows precisely what the player sees on frame one.
+        Vector3 spawnAnchor = player.transform.position;
+        Vector3 spawnCamPos = spawnAnchor + CameraFollowOffset;
         RenderShot(cam, "01_zone1_spawn_view.png",
-            player.transform.position + new Vector3(-0.4f, 6.5f, -7.5f),
-            new Vector3(0.0f, 1.2f, 10.0f));
+            spawnCamPos,
+            spawnAnchor + Vector3.up * CameraLookAtHeight);
 
-        RenderShot(cam, "02_zone1_gate_and_logs.png",
-            new Vector3(9.5f, 7.8f, 16.5f),
-            new Vector3(0.0f, 2.2f, 28.0f));
+        // Gameplay-path sightline audit: one follow-cam shot from the approach to
+        // every zone, looking down the exact route the player must read.
+        RenderShot(cam, "02_zone1_log_crossing_followcam.png",
+            new Vector3(0.0f, 1.0f, 25.0f) + CameraFollowOffset,
+            new Vector3(0.0f, 2.2f, 38.2f));
 
         RenderShot(cam, "03_zone2_log_crossing.png",
-            new Vector3(11.0f, 10.0f, 45.0f),
-            new Vector3(0.0f, 3.4f, 51.0f));
+            new Vector3(0.0f, 2.2f, 38.2f) + CameraFollowOffset,
+            new Vector3(0.0f, 3.0f, 50.6f));
 
         RenderShot(cam, "04_zone3_stomp_meadow.png",
-            new Vector3(9.0f, 10.5f, 62.5f),
-            new Vector3(0.0f, 5.0f, 69.5f));
+            new Vector3(0.0f, 4.3f, 64.6f) + CameraFollowOffset,
+            new Vector3(0.0f, 5.2f, 72.4f));
 
         RenderShot(cam, "05_zone4_sunflower_glade.png",
-            new Vector3(10.5f, 11.5f, 88.0f),
-            new Vector3(0.0f, 6.6f, 93.5f));
+            new Vector3(0.0f, 5.7f, 86.6f) + CameraFollowOffset,
+            new Vector3(0.0f, 6.3f, 99.6f));
 
+        // Elevated companion views that show the flanking props as a whole.
         RenderShot(cam, "05b_secret_snail.png",
             new Vector3(-4.0f, 9.6f, 98.0f),
             new Vector3(-9.0f, 7.9f, 102.4f));
 
         RenderShot(cam, "06_zone5_finish_arch.png",
-            new Vector3(6.5f, 12.0f, 118.0f),
-            new Vector3(0.0f, 9.0f, 128.0f));
+            new Vector3(0.0f, 6.6f, 108.4f) + CameraFollowOffset,
+            new Vector3(0.0f, 9.2f, 128.0f));
 
         RenderShot(cam, "07_overview_panoramic.png",
             new Vector3(-56f, 46f, 42f),
@@ -1826,6 +1914,105 @@ public static class Level01SunlitMeadowBuilder
         string status = edgeGap <= maxReach * 0.88f ? "OK" : "FAIL";
         if (status == "FAIL") validationErrors++;
         log.Add($"{status} {label}: gap={edgeGap:F2}m, dy={dy:+0.00;-0.00;0.00}m, maxReach={maxReach:F2}m");
+    }
+
+    // =========================================================================
+    // SIGHTLINE AUDIT
+    // =========================================================================
+    // Excludes FinishPortalRing, which is a flat ground threshold decal inside
+    // the Finish Arch rather than a standing ring/arch/lintel.
+    private static readonly string[] SightlineChordMarkers =
+    {
+        "ArchBeam", "SunEmblem", "TrypillianLintel", "TrypillianLintelSun",
+        "ArchLintel", "FinishSunHalo", "Lintel", "QueenHalo", "SunRing"
+    };
+
+    // Anything smaller than this (collectible compass rings, gem halos, petal
+    // trims) is a jewel-scale pick-up, not an architectural hoop.
+    private const float SightlineMinChordSpan = 0.55f;
+
+    private static bool IsSightlineChordMarker(GameObject obj)
+    {
+        string n = obj.name;
+        foreach (string marker in SightlineChordMarkers)
+        {
+            if (n == marker || n.StartsWith(marker)) return true;
+        }
+        return false;
+    }
+
+    // A flat ring lying on the floor at the end portal is a landing threshold
+    // marker, not a hoop that stands up across the lens. Rings whose height is
+    // under this fraction of their width are treated as flat threshold markers.
+    private const float SightlineFlatRingAspect = 0.35f;
+
+    /// <summary>
+    /// Walks the follow camera along every platform sample and flags any large ring,
+    /// arch beam or lintel protruding into the central 40% of the camera frame. Runs
+    /// on every build. Returns the number of flagged chord pieces.
+    /// </summary>
+    private static int AuditCameraSightlineCorridor(Transform worldRoot)
+    {
+        float halfV = Mathf.Tan(CameraFieldOfView * 0.5f * Mathf.Deg2Rad);
+        float halfH = halfV * 16f / 9f;
+        int flagged = 0;
+
+        foreach (Renderer r in worldRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!IsSightlineChordMarker(r.gameObject)) continue;
+            Bounds b = r.bounds;
+            if (b.size.x < SightlineMinChordSpan && b.size.y < SightlineMinChordSpan) continue;
+            // Skip flat floor-level threshold rings (e.g. FinishPortalRing): they mark
+            // the landing pad, they do not stand vertically across the sightline.
+            float flatSpan = Mathf.Max(b.size.x, b.size.z);
+            if (b.size.y <= flatSpan * SightlineFlatRingAspect) continue;
+
+            foreach (Vector3 sample in SightlineSamples)
+            {
+                Vector3 camPos = sample + CameraFollowOffset;
+                Vector3 forward = sample + Vector3.up * CameraLookAtHeight - camPos;
+                forward.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+                Vector3 up = Vector3.Cross(forward, right).normalized;
+
+                float minX = float.MaxValue, maxX = float.MinValue;
+                float minY = float.MaxValue, maxY = float.MinValue;
+                bool anyInFront = false;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3(
+                        (i & 1) == 0 ? b.min.x : b.max.x,
+                        (i & 2) == 0 ? b.min.y : b.max.y,
+                        (i & 4) == 0 ? b.min.z : b.max.z);
+                    Vector3 d = corner - camPos;
+                    float z = Vector3.Dot(d, forward);
+                    if (z <= 0.5f) continue;
+                    anyInFront = true;
+                    float nx = Vector3.Dot(d, right) / (z * halfH);
+                    float ny = Vector3.Dot(d, up) / (z * halfV);
+                    minX = Mathf.Min(minX, nx); maxX = Mathf.Max(maxX, nx);
+                    minY = Mathf.Min(minY, ny); maxY = Mathf.Max(maxY, ny);
+                }
+                if (!anyInFront) continue;
+                if (maxX <= -0.4f || minX >= 0.4f || maxY <= -0.4f || minY >= 0.4f) continue;
+
+                flagged++;
+                Debug.LogWarning($"[Level01 Sightline] '{r.name}' overlaps the camera centre lane " +
+                    $"from sample ({sample.x:F1},{sample.y:F1},{sample.z:F1}): " +
+                    $"x[{minX:F2},{maxX:F2}] y[{minY:F2},{maxY:F2}]");
+                break;
+            }
+        }
+
+        if (flagged == 0)
+        {
+            Debug.Log("[Level01 Sightline] PASS: no ring, arch beam or lintel cuts the centre lane of the follow camera.");
+        }
+        else
+        {
+            Debug.LogError($"[Level01 Sightline] FAIL: {flagged} ring/arch/lintel piece(s) overlap the camera centre lane.");
+        }
+        return flagged;
     }
 
     // =========================================================================
