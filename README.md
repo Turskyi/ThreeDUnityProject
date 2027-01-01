@@ -1,6 +1,6 @@
 [![Stand With Ukraine](https://raw.githubusercontent.com/vshymanskyy/StandWithUkraine/main/banner-direct-single.svg)](https://stand-with-ukraine.pp.ua)
 
-# Play Time 3D: Dim's Adventure
+# Dim Time
 
 A full 3D platformer game where players control Dim the hero in 360-degree 3D space, jumping across floating islands, dodging 3D hazards, stomping enemies, and exploring magical realms.
 
@@ -20,7 +20,7 @@ A full 3D platformer game where players control Dim the hero in 360-degree 3D sp
 
 ---
 
-## The World of Play Time 3D: Dim's Adventure
+## The World of Dim Time
 
 Set in the parallel homage multiverse inspired by animated fantasy cartoons like *Adventure Time* (specifically the parallel universe concept of *Fionna and Cake*):
 
@@ -98,13 +98,13 @@ To update and release the live web version hosted on **[unitythreedgame.web.app]
 ### Step 0: Register App ID on Apple Developer Portal
 1. Go to [developer.apple.com/account](https://developer.apple.com/account) → **Certificates, Identifiers & Profiles** → **Identifiers**.
 2. Click **`+`** -> Select **App IDs** -> **App**.
-3. Set **Description:** `Play Time 3D` | **Bundle ID (Explicit):** `com.turskyi.playtime3d`.
+3. Set **Description:** `Dim Time` | **Bundle ID (Explicit):** `com.turskyi.dimtime`.
 4. Click **Register**.
 
 ### Step 1: Create App Entry on App Store Connect
 1. Go to [appstoreconnect.apple.com](https://appstoreconnect.apple.com) → **My Apps** → Click **`+` (New App)**.
-2. Select **Platform:** `macOS` | **Name:** `Play Time 3D: Dim's Adventure`.
-3. **Bundle ID:** Select `com.turskyi.playtime3d` | **SKU:** `com.turskyi.playtime3d`.
+2. Select **Platform:** `macOS` | **Name:** `Dim Time`.
+3. **Bundle ID:** Select `com.turskyi.dimtime` | **SKU:** `com.turskyi.dimtime`.
 4. Click **Create**.
 
 ### Step 2: Export Xcode Project from Unity
@@ -114,7 +114,7 @@ To update and release the live web version hosted on **[unitythreedgame.web.app]
 4. Check **Create Xcode Project**.
 5. **Version & Build Number Check:**
    * Go to **Player Settings... > Player**:
-   * Set **Product Name:** `Play Time 3D`
+   * Set **Product Name:** `Dim Time`
    * Set **Version:** e.g., `1.0.0` *(Marketing Version)*.
    * Under **Other Settings > Build Number:** Set build number *(App Store Connect requires a higher Build Number for every new upload)*.
 6. Click **Build** and select an output directory (e.g. `macOS_Xcode_Build`).
@@ -138,7 +138,7 @@ To update and release the live web version hosted on **[unitythreedgame.web.app]
 4. Xcode will sign, validate, and upload your build directly to App Store Connect.
 
 ### Step 5: Submit for Review
-1. Go to [appstoreconnect.apple.com](https://appstoreconnect.apple.com) > Select **Play Time 3D: Dim's Adventure**.
+1. Go to [appstoreconnect.apple.com](https://appstoreconnect.apple.com) > Select **Dim Time**.
 2. Scroll to the **Build** section > Click **`+`** and attach the uploaded build.
 3. Add screenshots (1280x800 or 2880x1800 PNG), description, support URL, and privacy policy URL.
 4. Click **Submit for Review**!

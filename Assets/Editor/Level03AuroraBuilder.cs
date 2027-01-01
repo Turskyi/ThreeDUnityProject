@@ -110,7 +110,7 @@ public static class Level03AuroraBuilder
         public float topY;
     }
 
-    [MenuItem("Play Time 3D/Build Level 3 (Aurora Sun Peaks)")]
+    [MenuItem("Dim Time/Build Level 3 (Aurora Sun Peaks)")]
     public static void BuildLevel03()
     {
         BuildInternal(captureScreenshots: false);

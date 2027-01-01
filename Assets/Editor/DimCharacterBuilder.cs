@@ -36,7 +36,7 @@ public static class DimCharacterBuilder
     private static readonly Color CheekPink = new Color(0.98f, 0.64f, 0.66f, 1f);
     private static readonly Color StrapAccentGold = new Color(0.94f, 0.74f, 0.24f, 1f);
 
-    [MenuItem("Play Time 3D/Rebuild Dim Character & Wire Scenes")]
+    [MenuItem("Dim Time/Rebuild Dim Character & Wire Scenes")]
     public static void BuildAll()
     {
         try
@@ -70,12 +70,12 @@ public static class DimCharacterBuilder
         }
     }
 
-    [MenuItem("Play Time 3D/Verify Dim Setup")]
+    [MenuItem("Dim Time/Verify Dim Setup")]
     public static void VerifyProjectSetup()
     {
         bool ok = true;
 
-        if (PlayerSettings.productName != "Play Time 3D")
+        if (PlayerSettings.productName != "Dim Time")
         {
             Debug.LogError($"[Verify] Unexpected productName: '{PlayerSettings.productName}'");
             ok = false;
@@ -86,7 +86,7 @@ public static class DimCharacterBuilder
             ok = false;
         }
         string standaloneId = PlayerSettings.GetApplicationIdentifier(BuildTargetGroup.Standalone);
-        if (standaloneId != "com.turskyi.playtime3d")
+        if (standaloneId != "com.turskyi.dimtime")
         {
             Debug.LogError($"[Verify] Unexpected Standalone applicationIdentifier: '{standaloneId}'");
             ok = false;
@@ -250,13 +250,13 @@ public static class DimCharacterBuilder
     private static void UpdateProjectSettingsIdentity()
     {
         PlayerSettings.companyName = "Dmytro Turskyi";
-        PlayerSettings.productName = "Play Time 3D";
+        PlayerSettings.productName = "Dim Time";
         PlayerSettings.macOS.buildNumber = "1";
-        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Standalone, "com.turskyi.playtime3d");
-        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.turskyi.playtime3d");
-        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.turskyi.playtime3d");
-        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.tvOS, "com.turskyi.playtime3d");
-        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.WebGL, "com.turskyi.playtime3d");
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Standalone, "com.turskyi.dimtime");
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.turskyi.dimtime");
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, "com.turskyi.dimtime");
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.tvOS, "com.turskyi.dimtime");
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.WebGL, "com.turskyi.dimtime");
     }
 
     private static void EnsureTagExists(string tagName)

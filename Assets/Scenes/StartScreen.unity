@@ -837,7 +837,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1.25
-  m_Text: "Play Time 3D\n<size=28>Dim's Adventure</size>"
+  m_Text: Dim Time
 --- !u!222 &1630135299
 CanvasRenderer:
   m_ObjectHideFlags: 0

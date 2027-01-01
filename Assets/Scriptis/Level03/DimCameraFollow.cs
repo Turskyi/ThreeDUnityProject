@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Smooth third-person follow camera for Play Time 3D: Dim's Adventure.
+/// Smooth third-person follow camera for Dim Time.
 /// Tracks the player's world position with gentle damping so jumping between
 /// floating sky islands stays readable, including while riding StickyPlatforms.
 /// </summary>

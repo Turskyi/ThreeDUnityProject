@@ -121,7 +121,7 @@ public static class Level01SunlitMeadowBuilder
     // =========================================================================
     // ENTRY POINTS
     // =========================================================================
-    [MenuItem("Play Time 3D/Build Level 1 (Sunlit Meadow Glade)")]
+    [MenuItem("Dim Time/Build Level 1 (Sunlit Meadow Glade)")]
     public static void BuildLevel01()
     {
         BuildInternal(captureScreenshots: false);

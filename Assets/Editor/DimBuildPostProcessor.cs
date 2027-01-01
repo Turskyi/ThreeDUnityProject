@@ -8,7 +8,7 @@ using UnityEngine;
 
 public class DimBuildPostProcessor : IPostprocessBuildWithReport
 {
-    public const string MarketingDisplayName = "Play Time 3D: Dim's Adventure";
+    public const string MarketingDisplayName = "Dim Time";
 
     public int callbackOrder => 100;
 
@@ -48,6 +48,13 @@ public class DimBuildPostProcessor : IPostprocessBuildWithReport
                     html,
                     "<title>.*?</title>",
                     $"<title>{MarketingDisplayName}</title>",
+                    RegexOptions.IgnoreCase | RegexOptions.Singleline
+                );
+
+                updated = Regex.Replace(
+                    updated,
+                    "(<div id=\"unity-build-title\">).*?(</div>)",
+                    $"$1{MarketingDisplayName}$2",
                     RegexOptions.IgnoreCase | RegexOptions.Singleline
                 );
                 if (updated != html)

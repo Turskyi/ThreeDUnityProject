@@ -1,4 +1,4 @@
-# Agent Guidelines (ThreeDGameProject - Play Time 3D: Dim's Adventure)
+# Agent Guidelines (ThreeDGameProject - Dim Time)
 
 - **Do it yourself:** Do not ask the user to perform steps you can safely
   execute yourself (for example: running builds, regenerating Unity scenes in
