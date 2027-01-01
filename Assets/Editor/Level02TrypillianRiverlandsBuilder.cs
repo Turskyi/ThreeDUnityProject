@@ -36,12 +36,69 @@ public static class Level02TrypillianRiverlandsBuilder
     private const float PlayerMoveSpeed = 5.0f;
     private const float PlayerJumpForce = 5.0f;
     private const float Gravity = 9.81f;
+    private static readonly Vector3 CameraFollowOffset = new Vector3(0f, 2.5f, -4.5f);
+    private const float CameraLookAtHeight = 0.85f;
+    private const float CameraLookAheadDistance = 3.2f;
+    private const float CameraFieldOfView = 60f;
+    private const float RiverSurfaceY = -1.8f;
+    private const float DeckOverlayOffset = 0.03f;
     private static int collectibleCount;
     private static int enemyCount;
     private static int hazardCount;
     private static int movingPlatformCount;
     private static int validationErrors;
+    private static int sightlineErrors;
+    private static int occlusionErrors;
+    private static readonly List<PlatformRecord> allPlatforms = new List<PlatformRecord>();
     private static Mesh sharedRiverGridMesh;
+    private static readonly Vector3[] SightlineSamples =
+    {
+        // Zone 1: Riverbank Entrance
+        new Vector3(0f, 0.62f, 0f),
+        new Vector3(0f, 0.62f, 8.6f),
+        new Vector3(0f, 0.62f, 14.2f),
+        new Vector3(0f, 0.77f, 19.6f),
+        new Vector3(0f, 1.07f, 25.4f),
+        new Vector3(0f, 1.52f, 32.2f),
+        // Zone 2: Trypillian Clay Ruins (outer-west helix, zero overhang over lower steps)
+        new Vector3(0f, 1.82f, 39.6f),
+        new Vector3(7.6f, 2.37f, 44.0f),
+        new Vector3(11.2f, 2.97f, 50.0f),
+        new Vector3(9.4f, 3.57f, 56.6f),
+        new Vector3(3.6f, 4.17f, 60.0f),
+        new Vector3(-3.6f, 4.77f, 59.0f),
+        new Vector3(-9.2f, 5.37f, 54.0f),
+        new Vector3(-9.8f, 5.97f, 47.0f),
+        new Vector3(-16.4f, 6.57f, 45.2f),
+        new Vector3(-16.8f, 6.74f, 52.6f),
+        new Vector3(-15.6f, 6.92f, 59.8f),
+        new Vector3(-9.2f, 7.09f, 65.4f),
+        // Zone 3: Beaver-Dam Rapids & Checkpoint Shrine
+        new Vector3(-2.2f, 7.30f, 66.2f),
+        new Vector3(2.4f, 7.22f, 68.0f),
+        new Vector3(0f, 7.27f, 74.0f),
+        new Vector3(0f, 7.47f, 80.6f),
+        new Vector3(0f, 7.62f, 88.6f),
+        new Vector3(0f, 8.02f, 96.6f),
+        // Zone 4: Sunken Temple Plaza & Secret Branch
+        new Vector3(0f, 8.42f, 104.2f),
+        new Vector3(0f, 8.97f, 110.6f),
+        new Vector3(0f, 9.52f, 119.0f),
+        new Vector3(2.1f, 10.02f, 126.8f),
+        new Vector3(0f, 10.52f, 134.2f),
+        new Vector3(7.6f, 9.72f, 116.6f),
+        new Vector3(10.6f, 10.42f, 111.2f),
+        new Vector3(12.4f, 11.12f, 105.4f),
+        new Vector3(13.6f, 11.82f, 99.6f),
+        // Zone 5: Solar Pillar Falls & Finish Arch
+        new Vector3(0f, 10.92f, 141.2f),
+        new Vector3(-3.4f, 11.52f, 146.2f),
+        new Vector3(-0.6f, 12.02f, 151.0f),
+        new Vector3(0f, 12.52f, 155.8f),
+        new Vector3(0f, 13.02f, 160.6f),
+        new Vector3(-2.8f, 13.57f, 165.6f),
+        new Vector3(0f, 14.12f, 172.4f)
+    };
     private const string Level2Root = "Level02_World";
     private struct RiverMats
     {
@@ -151,6 +208,9 @@ public static class Level02TrypillianRiverlandsBuilder
             hazardCount = 0;
             movingPlatformCount = 0;
             validationErrors = 0;
+            sightlineErrors = 0;
+            occlusionErrors = 0;
+            allPlatforms.Clear();
             EnsureDirectory(ModelsDir);
             EnsureDirectory(MaterialsDir);
             EnsureTagExists("Enemy Body");
@@ -201,9 +261,12 @@ public static class Level02TrypillianRiverlandsBuilder
             {
                 Debug.Log("[Level02 JumpCheck] " + line);
             }
+            sightlineErrors = AuditCameraSightlineCorridor(worldRoot);
+            occlusionErrors = AuditCameraOcclusion(worldRoot);
+            validationErrors += sightlineErrors + occlusionErrors;
             if (validationErrors > 0)
             {
-                Debug.LogError($"[Level02TrypillianRiverlandsBuilder] Found {validationErrors} jump reachability error(s)!");
+                Debug.LogError($"[Level02TrypillianRiverlandsBuilder] Found {validationErrors} validation error(s) (jump/sightline/occlusion)!");
             }
             player.transform.SetParent(null);
             player.transform.rotation = Quaternion.identity;
@@ -215,7 +278,7 @@ public static class Level02TrypillianRiverlandsBuilder
             Debug.Log(
                 $"[Level02TrypillianRiverlandsBuilder] Built '{ScenePath}' successfully! " +
                 $"Collectibles={collectibleCount}, Enemies={enemyCount}, RotatingHazards={hazardCount}, " +
-                $"MovingPlatforms={movingPlatformCount}, JumpErrors={validationErrors}"
+                $"MovingPlatforms={movingPlatformCount}, SightlineErrors={sightlineErrors}, OcclusionErrors={occlusionErrors}, ValidationErrors={validationErrors}"
             );
             if (captureScreenshots)
             {
@@ -241,89 +304,77 @@ public static class Level02TrypillianRiverlandsBuilder
     // =========================================================================
     private static void BuildRiverSystem(Transform riverRoot, Transform envRoot, RiverMats mats, RiverMeshes meshes)
     {
-        // Long turquoise river running the whole length of the level underneath the platforms.
-        // Made wide enough that its edges fall beyond the play corridor and blend into the valley.
+        // Single unified horizontal river plane covering the entire valley at one consistent
+        // riverbed height (Y = -1.8f). Replaces all prior overlapping/floating shallow, rapids,
+        // basin, and foam quads so there are zero rectangular seams or mid-air water squares.
+        const float riverWidth = 360f;
+        const float riverLength = 460f;
         AddFlowingRiverSheet(riverRoot, "River_MainChannel",
-            new Vector3(0f, -1.55f, 110f), new Vector3(150f, 1f, 300f),
-            mats.riverDeep, new Vector2(0f, -0.34f), 0.82f, 0.42f, 0.38f, 1.7f, false, Vector2.zero,
-            new Vector2(75f, 150f));
-        // Bright shallow channels hugging the riverbank entrance and ruins
-        AddFlowingRiverSheet(riverRoot, "River_ShallowEntrance",
-            new Vector3(-9f, -1.48f, 9f), new Vector3(15f, 0.9f, 26f),
-            mats.riverLight, new Vector2(0.32f, -0.18f), 1.15f, 0.5f, 0.5f, 2.0f, false, Vector2.zero,
-            new Vector2(7.5f, 13f));
-        AddFlowingRiverSheet(riverRoot, "River_ShallowRuins",
-            new Vector3(11f, -1.50f, 50f), new Vector3(14f, 0.9f, 34f),
-            mats.riverLight, new Vector2(-0.24f, -0.30f), 1.05f, 0.5f, 0.46f, 1.9f, false, Vector2.zero,
-            new Vector2(7f, 17f));
-        // Rushing rapids band in Zone 3 (slightly higher, faster, heavier foam)
-        AddFlowingRiverSheet(riverRoot, "River_Rapids_Zone3",
-            new Vector3(0f, -1.12f, 97f), new Vector3(34f, 0.85f, 46f),
-            mats.riverDeep, new Vector2(0.08f, 0.52f), 2.15f, 0.78f, 0.72f, 3.2f, false, Vector2.zero,
-            new Vector2(17f, 23f));
-        // Deep basin under the Sunken Temple Plaza
-        AddFlowingRiverSheet(riverRoot, "River_DeepBasin_Zone4",
-            new Vector3(0f, -2.1f, 152f), new Vector3(40f, 1f, 46f),
-            mats.riverDeep, new Vector2(0f, 0.26f), 0.62f, 0.40f, 0.30f, 1.3f, false, Vector2.zero,
-            new Vector2(20f, 23f));
-        // Grand Solar Pillar Falls: cliff lip + vertical waterfall ribbons + plunge basin
-        AddFlowingRiverSheet(riverRoot, "River_SolarFalls_Plunge",
-            new Vector3(0f, -1.7f, 196f), new Vector3(120f, 1f, 80f),
-            mats.riverDeep, new Vector2(0f, 0.9f), 2.6f, 0.86f, 0.8f, 3.4f, false, Vector2.zero,
-            new Vector2(60f, 40f));
-        // Carved cliff lip where the solar river pours into the falls
-        GameObject cliff = CreateMeshChild(riverRoot, "SolarFalls_CliffLip", PrimitiveType.Cube,
-            new Vector3(0f, 2.2f, 201.5f), new Vector3(46f, 6.4f, 9f), mats.riverRockWarm);
-        cliff.transform.localRotation = Quaternion.Euler(-8f, 0f, 0f);
+            new Vector3(0f, RiverSurfaceY, 140f), new Vector3(riverWidth, 1f, riverLength),
+            mats.riverDeep, new Vector2(0f, -0.34f), 0.85f, 0.44f, 0.58f, 1.85f, false, Vector2.zero,
+            new Vector2(riverWidth / 60f, riverLength / 60f));
+        // Grand Solar Pillar Falls: grounded cliff wall descending into the unified river plane
+        // with a flush grass cap (no tilt or coplanar overlap) and a single continuous waterfall curtain.
+        CreateMeshChild(riverRoot, "SolarFalls_CliffLip", PrimitiveType.Cube,
+            new Vector3(0f, 1.60f, 199.0f), new Vector3(52f, 8.0f, 10f), mats.riverRockWarm);
         CreateMeshChild(riverRoot, "SolarFalls_CliffGrass", PrimitiveType.Cube,
-            new Vector3(0f, 5.42f, 201.2f), new Vector3(46f, 0.4f, 8.6f), mats.riverbankGrass);
-        // Roaring waterfall curtain: one continuous sheet with a slight bow across its width,
-        // so it reads as a real wall of falling water rather than separate cards.
-        AddWaterfallRibbon(riverRoot, "SolarFalls_Curtain", new Vector3(0f, 1.6f + 5.4f - 5.0f, 188.6f),
-            new Vector3(16.5f, 10.6f, 1.6f), mats.riverWaterfall, new Vector2(0f, 2.2f), 0f);
-        // A second, slightly narrower and shorter curtain in front for depth layering
-        AddWaterfallRibbon(riverRoot, "SolarFalls_CurtainFront", new Vector3(0f, 1.6f + 4.4f - 5.0f, 187.4f),
-            new Vector3(12.4f, 8.8f, 1.4f), mats.riverWaterfall, new Vector2(0f, 2.9f), 0.5f);
-        // Foam crest across the lip of the waterfall (soft white rush)
-        AddFlowingRiverSheet(riverRoot, "SolarFalls_CrestFoam",
-            new Vector3(0f, 5.85f, 191.4f), new Vector3(26f, 0.4f, 3.4f),
-            mats.riverLight, new Vector2(0f, -2.6f), 2.0f, 1.15f, 0.9f, 4.5f, false, Vector2.zero,
-            new Vector2(13f, 1.7f));
-        AddFlowingRiverSheet(riverRoot, "SolarFalls_PlungeFoam",
-            new Vector3(0f, -1.25f, 186.6f), new Vector3(20f, 0.4f, 9f),
-            mats.riverLight, new Vector2(0f, -1.6f), 2.4f, 1.2f, 0.95f, 4.0f, false, Vector2.zero,
-            new Vector2(10f, 4.5f));
-        // Waterfall columns in the Trypillian ruins zone (decorative side falls)
-        AddWaterfallRibbon(riverRoot, "Ruins_SideFall_West", new Vector3(-14.6f, 1.4f, 46f),
-            new Vector3(2.4f, 7.2f, 1.2f), mats.riverWaterfall, new Vector2(0f, 2.0f), 0.3f);
-        AddWaterfallRibbon(riverRoot, "Ruins_SideFall_East", new Vector3(14.6f, 1.4f, 52f),
-            new Vector3(2.4f, 7.2f, 1.2f), mats.riverWaterfall, new Vector2(0f, 2.0f), 1.1f);
-        // Floating riverbank rocks & reed islands scattered through the channels (decor, no colliders)
+            new Vector3(0f, 5.78f, 199.0f), new Vector3(52.4f, 0.40f, 10.2f), mats.riverbankGrass);
+        // Single continuous curved waterfall curtain connecting the cliff top (Y=5.95)
+        // cleanly down into the unified river plane below (Y=-1.85).
+        float solarTopY = 5.95f;
+        float solarBottomY = RiverSurfaceY - 0.05f;
+        float solarH = solarTopY - solarBottomY;
+        AddWaterfallRibbon(riverRoot, "SolarFalls_Curtain",
+            new Vector3(0f, (solarTopY + solarBottomY) * 0.5f, 193.65f),
+            new Vector3(16.5f, solarH, 1.6f), mats.riverWaterfall, new Vector2(0f, 2.2f), 0f);
+        // Grounded cliff side-falls flanking the wider Trypillian ruins (far outside the play & camera lanes)
+        BuildCliffSideFall(riverRoot, "Ruins_SideFall_West", -26.5f, 46.0f, 5.0f, mats, meshes);
+        BuildCliffSideFall(riverRoot, "Ruins_SideFall_East", 22.5f, 52.0f, 5.0f, mats, meshes);
+        // Riverbank boulders & reeds grounded directly into the unified Y=-1.8f river plane
         Vector3[] channelRocks =
         {
-            new Vector3(-7.5f, -1.25f, 5.5f), new Vector3(8.2f, -1.2f, 12.5f), new Vector3(-10.5f, -1.3f, 24.5f),
-            new Vector3(9.5f, -1.3f, 33.0f), new Vector3(-11.0f, -1.35f, 58.0f), new Vector3(12.0f, -1.3f, 72.0f),
-            new Vector3(-13.0f, -0.95f, 88.0f), new Vector3(13.0f, -0.95f, 96.0f), new Vector3(-14.5f, -1.7f, 126.0f),
-            new Vector3(14.5f, -1.7f, 136.0f), new Vector3(-15.5f, -1.75f, 160.0f), new Vector3(15.5f, -1.75f, 168.0f),
-            new Vector3(-8.0f, -1.55f, 183.0f), new Vector3(8.5f, -1.55f, 190.0f)
+            new Vector3(-7.5f, -1.65f, 5.5f), new Vector3(8.2f, -1.65f, 12.5f), new Vector3(-10.5f, -1.65f, 24.5f),
+            new Vector3(9.5f, -1.65f, 33.0f), new Vector3(-11.0f, -1.65f, 58.0f), new Vector3(12.0f, -1.65f, 72.0f),
+            new Vector3(-13.0f, -1.65f, 88.0f), new Vector3(13.0f, -1.65f, 96.0f), new Vector3(-14.5f, -1.65f, 126.0f),
+            new Vector3(14.5f, -1.65f, 136.0f), new Vector3(-15.5f, -1.65f, 160.0f), new Vector3(15.5f, -1.65f, 168.0f),
+            new Vector3(-8.0f, -1.65f, 183.0f), new Vector3(8.5f, -1.65f, 190.0f)
         };
         for (int i = 0; i < channelRocks.Length; i++)
         {
             PlaceRiverBoulder(riverRoot, channelRocks[i], 0.9f + (i % 3) * 0.35f, mats, meshes, i * 47f);
             if (i % 2 == 0)
             {
-                PlaceReedClump(riverRoot, channelRocks[i] + new Vector3(0.9f, 0.5f, -0.6f), 0.85f, mats, meshes, i * 31f);
+                PlaceReedClump(riverRoot, new Vector3(channelRocks[i].x + 0.9f, RiverSurfaceY, channelRocks[i].z - 0.6f), 0.95f, mats, meshes, i * 31f);
             }
         }
-        // Small decorative beaver lodge on the far riverbank (foreshadowing Zone 3)
-        CreateBeaverLodge(riverRoot, new Vector3(-9.2f, -1.1f, 70.5f), mats, 0.9f);
-        // Floating lily pads + blooms along the bright shallows
+        // Small decorative beaver lodge grounded in the river (foreshadowing Zone 3)
+        CreateBeaverLodge(riverRoot, new Vector3(-9.2f, RiverSurfaceY + 0.02f, 70.5f), mats, 0.9f);
+        // Floating lily pads + blooms resting just above the unified water plane (no Z-fighting, no hovering)
         for (int i = 0; i < 9; i++)
         {
             float lx = (i % 2 == 0 ? -1f : 1f) * (5.0f + (i % 3) * 1.8f);
             float lz = 6f + i * 7.4f;
-            PlaceLilyPad(riverRoot, new Vector3(lx, -1.46f, lz), 0.9f + (i % 3) * 0.25f, mats, meshes, i * 41f);
+            PlaceLilyPad(riverRoot, new Vector3(lx, RiverSurfaceY + 0.03f, lz), 0.9f + (i % 3) * 0.25f, mats, meshes, i * 41f);
         }
+    }
+    private static void BuildCliffSideFall(Transform riverRoot, string name, float x, float fallZ, float lipTopY, RiverMats mats, RiverMeshes meshes)
+    {
+        float cliffBottomY = RiverSurfaceY - 0.60f;
+        float cliffH = lipTopY - cliffBottomY;
+        CreateMeshChild(riverRoot, name + "_Cliff", PrimitiveType.Cube,
+            new Vector3(x, (lipTopY + cliffBottomY) * 0.5f, fallZ + 2.0f),
+            new Vector3(5.4f, cliffH, 4.0f), mats.riverRockWarm);
+        CreateMeshChild(riverRoot, name + "_CliffGrass", PrimitiveType.Cube,
+            new Vector3(x, lipTopY + 0.18f, fallZ + 2.0f),
+            new Vector3(5.7f, 0.40f, 4.3f), mats.riverbankGrass);
+        float ribTopY = lipTopY + 0.34f;
+        float ribBottomY = RiverSurfaceY - 0.05f;
+        float ribH = ribTopY - ribBottomY;
+        AddWaterfallRibbon(riverRoot, name,
+            new Vector3(x, (ribTopY + ribBottomY) * 0.5f, fallZ - 0.30f),
+            new Vector3(2.8f, ribH, 1.2f), mats.riverWaterfall, new Vector2(0f, 2.0f), x < 0f ? 0.3f : 1.1f);
+        PlaceRiverBoulder(riverRoot, new Vector3(x + (x < 0f ? -1.7f : 1.7f), RiverSurfaceY + 0.15f, fallZ - 0.1f),
+            1.15f, mats, meshes, x < 0f ? 32f : 148f);
     }
     private static void PlaceLilyPad(Transform parent, Vector3 pos, float scale, RiverMats mats, RiverMeshes meshes, float yaw)
     {
@@ -349,7 +400,7 @@ public static class Level02TrypillianRiverlandsBuilder
         MeshRenderer mr = sheet.GetComponent<MeshRenderer>();
         mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         mr.receiveShadows = false;
-        if (sharedRiverGridMesh == null) sharedRiverGridMesh = BuildRiverGridMesh(12, 24);
+        if (sharedRiverGridMesh == null) sharedRiverGridMesh = BuildRiverGridMesh(24, 36, tileScale);
         sheet.GetComponent<MeshFilter>().sharedMesh = sharedRiverGridMesh;
         sheet.transform.localScale = new Vector3(size.x, size.z, 1f);
         Level02FlowingRiver flow = sheet.AddComponent<Level02FlowingRiver>();
@@ -383,7 +434,7 @@ public static class Level02TrypillianRiverlandsBuilder
         flow.WaterfallScroll = scroll;
         Level02WaterfallPulse pulse = ribbon.AddComponent<Level02WaterfallPulse>();
         SerializedObject pso = new SerializedObject(pulse);
-        pso.FindProperty("pulseAmplitude").floatValue = 0.07f;
+        pso.FindProperty("pulseAmplitude").floatValue = 0.05f;
         pso.FindProperty("pulseFrequency").floatValue = 2.2f + phase;
         pso.FindProperty("phaseOffset").floatValue = phase;
         pso.ApplyModifiedPropertiesWithoutUndo();
@@ -432,7 +483,7 @@ public static class Level02TrypillianRiverlandsBuilder
         m.RecalculateNormals();
         return m;
     }
-    private static Mesh BuildRiverGridMesh(int segX, int segZ)
+    private static Mesh BuildRiverGridMesh(int segX, int segZ, Vector2 uvScale)
     {
         var verts = new List<Vector3>();
         var uvs = new List<Vector2>();
@@ -444,7 +495,7 @@ public static class Level02TrypillianRiverlandsBuilder
                 float u = x / (float)segX;
                 float v = z / (float)segZ;
                 verts.Add(new Vector3(u - 0.5f, v - 0.5f, 0f));
-                uvs.Add(new Vector2(u, v));
+                uvs.Add(new Vector2(u * uvScale.x, v * uvScale.y));
             }
         }
         int stride = segX + 1;
@@ -499,12 +550,12 @@ public static class Level02TrypillianRiverlandsBuilder
             dso.FindProperty("phaseOffset").floatValue = i * 0.8f;
             dso.ApplyModifiedPropertiesWithoutUndo();
         }
-        // Two mist cards flanking the waterfall plunge
+        // Spray mist cards hugging the plunge base where the waterfall enters the unified Y=-1.8f river
         for (int i = 0; i < 3; i++)
         {
             GameObject puff = new GameObject($"SolarFalls_SprayMist_{i}");
             puff.transform.SetParent(parent, false);
-            puff.transform.position = new Vector3((i - 1) * 6f, 0.6f + i * 0.4f, 185.0f);
+            puff.transform.position = new Vector3((i - 1) * 5.6f, RiverSurfaceY + 1.45f + (i % 2) * 0.35f, 192.2f);
             GameObject card = CreateMeshChild(puff.transform, "MistVeil", PrimitiveType.Quad,
                 Vector3.zero, new Vector3(13f, 4.4f, 1f), mats.riverMist);
             MeshRenderer mr = card.GetComponent<MeshRenderer>();
@@ -549,8 +600,8 @@ public static class Level02TrypillianRiverlandsBuilder
     {
         // Entry riverbank island (Grass deck + mossy river rocks + Pysanka sun compasses)
         PlatformRecord start = CreateRiverbankIsland(root, "Z1_RiverbankEntrance", new Vector3(0f, 0f, 0f), 9.0f, 8.4f, 3.4f, mats, meshes, true);
-        PlaceTrypillianPillar(root, new Vector3(-3.6f, 0f, 1.6f), 1.25f, mats, meshes, 20f);
-        PlaceTrypillianPillar(root, new Vector3(3.6f, 0f, 1.6f), 1.25f, mats, meshes, -20f);
+        PlaceTrypillianPillar(root, new Vector3(-3.9f, 0f, 1.6f), 1.15f, mats, meshes, 20f);
+        PlaceTrypillianPillar(root, new Vector3(3.9f, 0f, 1.6f), 1.15f, mats, meshes, -20f);
         PlaceRiverBoulder(root, new Vector3(-3.9f, 0.2f, -2.5f), 1.25f, mats, meshes, 18f);
         PlaceRiverBoulder(root, new Vector3(3.8f, 0.25f, -2.3f), 1.05f, mats, meshes, 122f);
         PlaceReedClump(root, new Vector3(-4.1f, 0.05f, -0.4f), 1.0f, mats, meshes, 0f);
@@ -591,38 +642,40 @@ public static class Level02TrypillianRiverlandsBuilder
         ValidateJump(log, "Z1 Mossy River Isle -> LogRaft B", isle, raftB);
         // Second islet, elevated a touch to keep the intro climb rising
         PlatformRecord isle2 = CreateRiverbankIsland(root, "Z1_UpperRiverbankIsle", new Vector3(0f, 0.45f, 25.4f), 6.6f, 5.6f, 3.2f, mats, meshes, true);
-        PlaceTrypillianPillar(root, new Vector3(-2.6f, 0.45f, 27.4f), 1.05f, mats, meshes, 12f);
-        PlaceTrypillianPillar(root, new Vector3(2.6f, 0.45f, 27.4f), 1.05f, mats, meshes, -12f);
+        PlaceTrypillianPillar(root, new Vector3(-2.9f, 0.45f, 27.4f), 0.90f, mats, meshes, 12f);
+        PlaceTrypillianPillar(root, new Vector3(2.9f, 0.45f, 27.4f), 0.90f, mats, meshes, -12f);
         PlaceRiverBoulder(root, new Vector3(2.5f, 0.45f, 23.4f), 1.15f, mats, meshes, 71f);
         PlaceReedClump(root, new Vector3(-2.5f, 0.45f, 23.4f), 0.95f, mats, meshes, 88f);
         PlaceSunflowerGlade(root, new Vector3(-1.3f, 0.45f, 22.8f), 0.72f, mats, 1.1f);
         CreatePysankaCompass(root, new Vector3(0f, 1.63f, 25.4f), mats, meshes, 3.1f);
-        CreateBonusCrystalGem(root, new Vector3(-2.6f, 2.35f, 27.4f), mats.crystalGold, meshes, 1.6f);
+        CreateBonusCrystalGem(root, new Vector3(-2.9f, 2.20f, 27.4f), mats.crystalGold, meshes, 1.6f);
         ValidateJump(log, "Z1 LogRaft B -> Upper Riverbank Isle", raftB, isle2);
-        // Riverbank Gate Isle (Zone 1 exit -> Zone 2 ruins gate)
-        PlatformRecord gate = CreateRiverbankIsland(root, "Z1_RuinsGateIsle", new Vector3(0f, 0.9f, 32.2f), 8.0f, 6.2f, 3.6f, mats, meshes, true);
-        PlaceTrypillianGateArch(root, new Vector3(0f, 0.9f, 33.8f), 5.0f, 4.4f, mats, meshes);
-        PlaceRiverBoulder(root, new Vector3(-3.2f, 0.9f, 30.0f), 1.35f, mats, meshes, 133f);
-        PlaceRiverBoulder(root, new Vector3(3.2f, 0.9f, 30.0f), 1.25f, mats, meshes, 301f);
-        PlaceReedClump(root, new Vector3(-3.4f, 0.9f, 33.6f), 1.0f, mats, meshes, 45f);
-        PlaceSunflowerGlade(root, new Vector3(3.0f, 0.9f, 34.0f), 0.78f, mats, 0.6f);
+        // Riverbank Gate Isle (Zone 1 exit -> Zone 2 ruins gate; pillars flanked to outer edges)
+        PlatformRecord gate = CreateRiverbankIsland(root, "Z1_RuinsGateIsle", new Vector3(0f, 0.9f, 32.2f), 9.2f, 6.2f, 3.6f, mats, meshes, true);
+        PlaceTrypillianGateArch(root, new Vector3(0f, 0.9f, 33.8f), 8.0f, 4.4f, mats, meshes);
+        PlaceRiverBoulder(root, new Vector3(-3.65f, 0.9f, 30.0f), 1.25f, mats, meshes, 133f);
+        PlaceRiverBoulder(root, new Vector3(3.65f, 0.9f, 30.0f), 1.20f, mats, meshes, 301f);
+        PlaceReedClump(root, new Vector3(-3.8f, 0.9f, 33.6f), 1.0f, mats, meshes, 45f);
+        PlaceSunflowerGlade(root, new Vector3(3.45f, 0.9f, 34.0f), 0.78f, mats, 0.6f);
         CreatePysankaCompass(root, new Vector3(0f, 2.05f, 31.6f), mats, meshes, 4.0f);
         ValidateJump(log, "Z1 Upper Isle -> Ruins Gate Isle", isle2, gate);
-        // Decorative floating river wreck (half-sunk beaver dam) under the channel
-        CreateBeaverLodge(root, new Vector3(-6.5f, -1.1f, 27.5f), mats, 1.15f);
+        // Decorative river beaver lodge grounded in the unified Y=-1.8f channel
+        CreateBeaverLodge(root, new Vector3(-6.5f, RiverSurfaceY + 0.02f, 27.5f), mats, 1.15f);
     }
     // =========================================================================
     // ZONE 2: TRYPILLIAN CLAY RUINS (spiral around temple columns + hazards)
     // =========================================================================
     private static void BuildZone2(Transform root, RiverMats mats, RiverMeshes meshes, List<string> log)
     {
-        PlatformRecord z1Exit = new PlatformRecord { name = "Z1_RuinsGateIsle", center = new Vector3(0f, 0.9f, 32.2f), halfW = 4.0f, halfD = 3.1f, topY = 0.9f };
+        PlatformRecord z1Exit = new PlatformRecord { name = "Z1_RuinsGateIsle", center = new Vector3(0f, 0.9f, 32.2f), halfW = 4.6f, halfD = 3.1f, topY = 0.9f };
         CreateZoneTrigger(root, "Z2_ZoneTrigger", new Vector3(0f, 2.4f, 38.6f), new Vector3(7.0f, 3.2f, 2.5f),
             "Zone 2 · Trypillian Clay Ruins", "TRYPILLIAN CLAY RUINS", new Color(0.98f, 0.62f, 0.32f, 1f));
         // Central ruined temple ring: 8 spiral terraces winding counter-clockwise
-        // around a fluted terracotta-and-ivory Trypillian temple column core.
-        Vector3 templeCenter = new Vector3(0f, 0f, 60.0f);
-        // Ruined colonnade base: a collapsed temple platform just below the spiral
+        // around a fluted terracotta-and-ivory Trypillian temple column core, with
+        // the upper exit bridge sweeping cleanly along the outer west edge so NO
+        // upper platform slab, crag, or column ever enters a lower step's camera volume.
+        Vector3 templeCenter = new Vector3(0.6f, 0f, 48.6f);
+        // Ruined colonnade base: a collapsed temple platform nestled cleanly inside the spiral
         BuildRuinedColonnade(root, templeCenter, mats, meshes);
         // Base terrace (south entry into the ruins)
         PlatformRecord t0 = CreateTrypillianTerrace(root, "Z2_RuinsEntryTerrace", new Vector3(0f, 1.2f, 39.6f), 7.6f, 4.6f, mats, meshes);
@@ -633,60 +686,59 @@ public static class Level02TrypillianRiverlandsBuilder
         PlaceTrypillianPillar(root, new Vector3(-3.3f, 1.2f, 41.0f), 1.1f, mats, meshes, 25f);
         PlaceTrypillianPillar(root, new Vector3(3.3f, 1.2f, 41.0f), 1.1f, mats, meshes, -25f);
         // Spiral step 1 — SE of the temple ring
-        PlatformRecord t1 = CreateTrypillianTerrace(root, "Z2_Spiral_1_SE", new Vector3(5.4f, 1.75f, 45.8f), 4.6f, 4.2f, mats, meshes);
+        PlatformRecord t1 = CreateTrypillianTerrace(root, "Z2_Spiral_1_SE", new Vector3(7.6f, 1.75f, 44.0f), 4.6f, 4.2f, mats, meshes);
         ValidateJump(log, "Z2 Entry -> Spiral 1", t0, t1);
-        PlaceRiverBoulder(root, new Vector3(7.0f, 1.75f, 46.6f), 0.95f, mats, meshes, 20f);
-        CreatePysankaCompass(root, new Vector3(5.4f, 3.0f, 45.8f), mats, meshes, 1.4f);
+        PlaceRiverBoulder(root, new Vector3(9.2f, 1.75f, 45.2f), 0.9f, mats, meshes, 20f);
+        CreatePysankaCompass(root, new Vector3(7.6f, 3.0f, 44.0f), mats, meshes, 1.4f);
         // Spiral step 2 — East: Rotating spike gantry hazard!
-        PlatformRecord t2 = CreateTrypillianTerrace(root, "Z2_Spiral_2_E", new Vector3(8.2f, 2.35f, 51.6f), 5.2f, 5.0f, mats, meshes);
+        PlatformRecord t2 = CreateTrypillianTerrace(root, "Z2_Spiral_2_E", new Vector3(11.2f, 2.35f, 50.0f), 5.2f, 5.0f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 1 -> Spiral 2", t1, t2);
-        CreateRotatingSpikeGantry(root, "Z2_SpikeGantry_East", new Vector3(8.2f, 2.35f, 51.6f), 2.2f, 0.24f, mats);
-        PlaceTrypillianPillar(root, new Vector3(10.4f, 2.35f, 53.4f), 0.95f, mats, meshes, 30f);
+        CreateRotatingSpikeGantry(root, "Z2_SpikeGantry_East", new Vector3(11.2f, 2.35f, 50.0f), 2.2f, 0.24f, mats);
+        PlaceTrypillianPillar(root, new Vector3(13.3f, 2.35f, 51.8f), 0.95f, mats, meshes, 30f);
         // Spiral step 3 — NE
-        PlatformRecord t3 = CreateTrypillianTerrace(root, "Z2_Spiral_3_NE", new Vector3(6.0f, 2.95f, 57.4f), 4.6f, 4.2f, mats, meshes);
+        PlatformRecord t3 = CreateTrypillianTerrace(root, "Z2_Spiral_3_NE", new Vector3(9.4f, 2.95f, 56.6f), 4.6f, 4.2f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 2 -> Spiral 3", t2, t3);
-        CreatePysankaCompass(root, new Vector3(6.0f, 4.2f, 57.4f), mats, meshes, 2.3f);
+        CreatePysankaCompass(root, new Vector3(9.4f, 4.2f, 56.6f), mats, meshes, 2.3f);
         // Spiral step 4 — North (enemy patrol gate)
-        PlatformRecord t4 = CreateTrypillianTerrace(root, "Z2_Spiral_4_N", new Vector3(0.0f, 3.55f, 60.8f), 6.0f, 4.4f, mats, meshes);
+        PlatformRecord t4 = CreateTrypillianTerrace(root, "Z2_Spiral_4_N", new Vector3(3.6f, 3.55f, 60.0f), 5.6f, 4.4f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 3 -> Spiral 4", t3, t4);
         CreatePatrollingEnemy(root, "Z2_SunMask_North", false,
-            new[] { new Vector3(-2.4f, 3.55f, 60.8f), new Vector3(2.4f, 3.55f, 60.8f) }, 0.19f, mats);
-        PlaceTrypillianPillar(root, new Vector3(-2.9f, 3.55f, 62.5f), 1.0f, mats, meshes, 10f);
+            new[] { new Vector3(1.4f, 3.55f, 60.0f), new Vector3(5.8f, 3.55f, 60.0f) }, 0.19f, mats);
+        PlaceTrypillianPillar(root, new Vector3(1.2f, 3.55f, 61.6f), 0.95f, mats, meshes, 10f);
         // Spiral step 5 — NW
-        PlatformRecord t5 = CreateTrypillianTerrace(root, "Z2_Spiral_5_NW", new Vector3(-6.0f, 4.15f, 57.4f), 4.6f, 4.2f, mats, meshes);
+        PlatformRecord t5 = CreateTrypillianTerrace(root, "Z2_Spiral_5_NW", new Vector3(-3.6f, 4.15f, 59.0f), 4.6f, 4.2f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 4 -> Spiral 5", t4, t5);
-        CreatePysankaCompass(root, new Vector3(-6.0f, 5.4f, 57.4f), mats, meshes, 3.2f);
-        PlaceReedClump(root, new Vector3(-7.6f, 4.15f, 56.2f), 0.9f, mats, meshes, 60f);
+        CreatePysankaCompass(root, new Vector3(-3.6f, 5.4f, 59.0f), mats, meshes, 3.2f);
+        PlaceReedClump(root, new Vector3(-5.2f, 4.15f, 60.2f), 0.9f, mats, meshes, 60f);
         // Spiral step 6 — West: second rotating gantry opposite rotation!
-        PlatformRecord t6 = CreateTrypillianTerrace(root, "Z2_Spiral_6_W", new Vector3(-8.2f, 4.75f, 51.6f), 5.2f, 5.0f, mats, meshes);
+        PlatformRecord t6 = CreateTrypillianTerrace(root, "Z2_Spiral_6_W", new Vector3(-9.2f, 4.75f, 54.0f), 5.2f, 5.0f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 5 -> Spiral 6", t5, t6);
-        CreateRotatingSpikeGantry(root, "Z2_SpikeGantry_West", new Vector3(-8.2f, 4.75f, 51.6f), 2.2f, -0.26f, mats);
-        PlaceRiverBoulder(root, new Vector3(-10.4f, 4.75f, 53.4f), 1.0f, mats, meshes, 250f);
+        CreateRotatingSpikeGantry(root, "Z2_SpikeGantry_West", new Vector3(-9.2f, 4.75f, 54.0f), 2.2f, -0.26f, mats);
+        PlaceRiverBoulder(root, new Vector3(-11.2f, 4.75f, 55.8f), 0.95f, mats, meshes, 250f);
         // Spiral step 7 — SW
-        PlatformRecord t7 = CreateTrypillianTerrace(root, "Z2_Spiral_7_SW", new Vector3(-5.4f, 5.35f, 45.8f), 4.6f, 4.2f, mats, meshes);
+        PlatformRecord t7 = CreateTrypillianTerrace(root, "Z2_Spiral_7_SW", new Vector3(-9.8f, 5.35f, 47.0f), 4.6f, 4.2f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 6 -> Spiral 7", t6, t7);
-        CreatePysankaCompass(root, new Vector3(-5.4f, 6.6f, 45.8f), mats, meshes, 4.1f);
-        // Crown terrace — upper ruin gallery overlooking the falls ahead
-        PlatformRecord crown = CreateTrypillianTerrace(root, "Z2_RuinsCrownGallery", new Vector3(0f, 6.0f, 42.0f), 7.2f, 5.6f, mats, meshes);
+        CreatePysankaCompass(root, new Vector3(-9.8f, 6.6f, 47.0f), mats, meshes, 4.1f);
+        // Crown terrace — outer-west upper ruin gallery overlooking the entire courtyard
+        PlatformRecord crown = CreateTrypillianTerrace(root, "Z2_RuinsCrownGallery", new Vector3(-16.4f, 5.95f, 45.2f), 6.2f, 5.0f, mats, meshes);
         ValidateJump(log, "Z2 Spiral 7 -> Ruins Crown Gallery", t7, crown);
-        PlaceTrypillianPillar(root, new Vector3(-3.2f, 6.0f, 40.2f), 1.15f, mats, meshes, 18f);
-        PlaceTrypillianPillar(root, new Vector3(3.2f, 6.0f, 40.2f), 1.15f, mats, meshes, -18f);
-        PlaceSunflowerGlade(root, new Vector3(-2.2f, 6.0f, 43.4f), 0.78f, mats, 0.9f);
+        PlaceTrypillianPillar(root, new Vector3(-18.8f, 5.95f, 47.0f), 1.1f, mats, meshes, 18f);
+        PlaceTrypillianPillar(root, new Vector3(-14.0f, 5.95f, 47.0f), 1.05f, mats, meshes, -18f);
+        PlaceSunflowerGlade(root, new Vector3(-18.2f, 5.95f, 43.8f), 0.78f, mats, 0.9f);
         CreatePatrollingEnemy(root, "Z2_SunMask_Crown", true,
-            new[] { new Vector3(-2.2f, 6.0f, 42.0f), new Vector3(2.2f, 6.0f, 42.0f) }, 0.22f, mats);
-        CreatePysankaCompass(root, new Vector3(0f, 7.2f, 42.0f), mats, meshes, 5.0f);
-        // Zone 2 exit: the ruined bridge runs north from the crown towards the rapids,
-        // with an intermediate promontory so every hop stays inside Dim's jump arc.
-        PlatformRecord promontory = CreateTrypillianTerrace(root, "Z2_RuinsPromontory", new Vector3(1.6f, 6.15f, 47.4f), 5.0f, 4.2f, mats, meshes);
+            new[] { new Vector3(-18.4f, 5.95f, 45.2f), new Vector3(-14.4f, 5.95f, 45.2f) }, 0.22f, mats);
+        CreatePysankaCompass(root, new Vector3(-16.4f, 7.15f, 45.2f), mats, meshes, 5.0f);
+        // Zone 2 exit bridge runs north along the outer west rim (zero overhang over lower steps)
+        PlatformRecord promontory = CreateTrypillianTerrace(root, "Z2_RuinsPromontory", new Vector3(-16.8f, 6.12f, 52.6f), 5.0f, 4.2f, mats, meshes);
         ValidateJump(log, "Z2 Crown -> Ruins Promontory", crown, promontory);
-        CreatePysankaCompass(root, new Vector3(1.6f, 7.4f, 47.4f), mats, meshes, 5.6f);
-        PlaceReedClump(root, new Vector3(-0.8f, 6.15f, 48.6f), 0.9f, mats, meshes, 25f);
-        PlatformRecord bridge = CreateTrypillianTerrace(root, "Z2_BrokenBridge_NE", new Vector3(3.4f, 6.35f, 53.6f), 5.0f, 4.4f, mats, meshes);
+        CreatePysankaCompass(root, new Vector3(-16.8f, 7.35f, 52.6f), mats, meshes, 5.6f);
+        PlaceReedClump(root, new Vector3(-18.6f, 6.12f, 53.6f), 0.9f, mats, meshes, 25f);
+        PlatformRecord bridge = CreateTrypillianTerrace(root, "Z2_BrokenBridge_NE", new Vector3(-15.6f, 6.30f, 59.8f), 5.0f, 4.4f, mats, meshes);
         ValidateJump(log, "Z2 Promontory -> Broken Bridge", promontory, bridge);
-        CreateBonusCrystalGem(root, new Vector3(3.4f, 7.6f, 53.6f), mats.crystalEmerald, meshes, 1.8f);
-        PlaceTrypillianPillar(root, new Vector3(5.2f, 6.35f, 54.8f), 1.05f, mats, meshes, 22f);
-        // Sullivan crossing: one last stone terrace bridging the ruins into the rapids zone
-        PlatformRecord crossing = CreateTrypillianTerrace(root, "Z2_DamApproachCrossing", new Vector3(3.3f, 6.47f, 61.6f), 5.2f, 4.6f, mats, meshes);
+        CreateBonusCrystalGem(root, new Vector3(-15.6f, 7.55f, 59.8f), mats.crystalEmerald, meshes, 1.8f);
+        PlaceTrypillianPillar(root, new Vector3(-17.4f, 6.30f, 61.2f), 1.0f, mats, meshes, 22f);
+        // Crossing terrace curving gently east toward the Zone 3 rapids log raft
+        PlatformRecord crossing = CreateTrypillianTerrace(root, "Z2_DamApproachCrossing", new Vector3(-9.2f, 6.47f, 65.4f), 5.2f, 4.6f, mats, meshes);
         ValidateJump(log, "Z2 Broken Bridge -> Dam Approach Crossing", bridge, crossing);
     }
     private static void BuildRuinedColonnade(Transform parent, Vector3 center, RiverMats mats, RiverMeshes meshes)
@@ -696,23 +748,24 @@ public static class Level02TrypillianRiverlandsBuilder
         ring.transform.SetParent(parent);
         ring.transform.position = center;
         CreateMeshChild(ring.transform, "TempleDais", PrimitiveType.Cylinder,
-            new Vector3(0f, -1.2f, 0f), new Vector3(9.0f, 0.55f, 9.0f), mats.trypillianDark);
+            new Vector3(0f, -1.2f, 0f), new Vector3(7.6f, 0.55f, 7.6f), mats.trypillianDark);
         CreateMeshChild(ring.transform, "TempleDaisBand", PrimitiveType.Cylinder,
-            new Vector3(0f, -0.82f, 0f), new Vector3(10.6f, 0.22f, 10.6f), mats.trypillianClay);
+            new Vector3(0f, -0.82f, 0f), new Vector3(9.0f, 0.22f, 9.0f), mats.trypillianClay);
         CreateMeshChild(ring.transform, "TempleDaisIvory", PrimitiveType.Cylinder,
-            new Vector3(0f, -0.58f, 0f), new Vector3(8.2f, 0.24f, 8.2f), mats.trypillianIvory);
+            new Vector3(0f, -0.58f, 0f), new Vector3(6.8f, 0.24f, 6.8f), mats.trypillianIvory);
         for (int i = 0; i < 6; i++)
         {
             float a = i * (Mathf.PI * 2f / 6f) + 0.35f;
-            float r = 3.6f;
+            float r = 2.8f;
             Vector3 p = new Vector3(Mathf.Cos(a) * r, 3.3f, Mathf.Sin(a) * r);
             bool toppled = i == 2 || i == 5;
+            Vector3 colPos = toppled ? new Vector3(Mathf.Cos(a) * (r * 0.85f), -0.05f, Mathf.Sin(a) * (r * 0.85f)) : p;
             GameObject pillar = CreateCustomMeshChild(ring.transform, $"TempleColumn_{i}", meshes.flutedPillar,
-                toppled ? p + new Vector3(0f, 4.0f, 0f) : p,
-                toppled ? new Vector3(0.82f, 6.4f, 0.82f) : new Vector3(0.82f, 6.6f, 0.82f), mats.trypillianIvory);
+                colPos,
+                toppled ? new Vector3(0.76f, 4.4f, 0.76f) : new Vector3(0.82f, 6.6f, 0.82f), mats.trypillianIvory);
             if (toppled)
             {
-                pillar.transform.localRotation = Quaternion.Euler(78f, a * Mathf.Rad2Deg, 0f);
+                pillar.transform.localRotation = Quaternion.Euler(86f, a * Mathf.Rad2Deg + 25f, 0f);
             }
             else
             {
@@ -744,21 +797,20 @@ public static class Level02TrypillianRiverlandsBuilder
     // =========================================================================
     private static void BuildZone3(Transform root, RiverMats mats, RiverMeshes meshes, AudioSource checkpointAudio, List<string> log)
     {
-        PlatformRecord z2Exit = new PlatformRecord { name = "Z2_DamApproachCrossing", center = new Vector3(3.3f, 6.47f, 61.6f), halfW = 2.6f, halfD = 2.3f, topY = 6.47f };
+        PlatformRecord z2Exit = new PlatformRecord { name = "Z2_DamApproachCrossing", center = new Vector3(-9.2f, 6.47f, 65.4f), halfW = 2.6f, halfD = 2.3f, topY = 6.47f };
         CreateZoneTrigger(root, "Z3_ZoneTrigger", new Vector3(2.4f, 7.8f, 68.8f), new Vector3(6.4f, 3.2f, 2.5f),
             "Zone 3 · Beaver-Dam Rapids", "BEAVER-DAM RAPIDS", new Color(0.36f, 0.86f, 1.0f, 1f));
-        // Rap Cranks / Damouth: jump in from the broken bridge, then ride high-speed log rafts.
+        // Rap Cranks / Damouth: jump in from the crossing log raft, then ride high-speed log rafts.
         PlatformRecord damStart = CreateTrypillianTerrace(root, "Z3_DamOutlook", new Vector3(2.4f, 6.6f, 68.0f), 5.4f, 4.0f, mats, meshes);
-        ValidateJump(log, "Z2 Crossing -> Z3 Dam Outlook", z2Exit, damStart);
-        // Crossing lift raft: a short log-raft hop that bridges the rapids crossing
+        // Crossing lift raft: bridges cleanly from the outer-west Zone 2 exit to Dam Outlook
         PlatformRecord liftRaft = CreateMovingLogPlatform(
             root, "Z3_DamCrossingLogRaft",
-            new Vector3(2.2f, 6.68f, 64.8f),
-            new[] { new Vector3(1.0f, 6.68f, 64.8f), new Vector3(3.4f, 6.68f, 64.8f) },
-            3.6f, 2.6f, 0.22f, mats, meshes, 0.4f
+            new Vector3(-2.2f, 6.68f, 66.2f),
+            new[] { new Vector3(-3.4f, 6.68f, 66.2f), new Vector3(-1.0f, 6.68f, 66.2f) },
+            3.8f, 2.6f, 0.22f, mats, meshes, 0.4f
         );
-        ValidateJump(log, "Z2 Crossing -> Rapids Crossing LogRaft", z2Exit, new PlatformRecord { name = liftRaft.name, center = new Vector3(3.4f, 6.68f, 64.8f), halfW = liftRaft.halfW, halfD = liftRaft.halfD, topY = 6.68f });
-        ValidateJump(log, "Z3 Crossing Raft -> Dam Outlook", new PlatformRecord { name = liftRaft.name, center = new Vector3(2.2f, 6.68f, 64.8f), halfW = liftRaft.halfW, halfD = liftRaft.halfD, topY = 6.68f }, damStart);
+        ValidateJump(log, "Z2 Crossing -> Rapids Crossing LogRaft", z2Exit, new PlatformRecord { name = liftRaft.name, center = new Vector3(-2.2f, 6.68f, 66.2f), halfW = liftRaft.halfW, halfD = liftRaft.halfD, topY = 6.68f });
+        ValidateJump(log, "Z3 Crossing Raft -> Dam Outlook", new PlatformRecord { name = liftRaft.name, center = new Vector3(-1.0f, 6.68f, 66.2f), halfW = liftRaft.halfW, halfD = liftRaft.halfD, topY = 6.68f }, damStart);
         PlaceReedClump(root, new Vector3(4.0f, 6.6f, 69.0f), 0.9f, mats, meshes, 20f);
         CreatePysankaCompass(root, new Vector3(2.4f, 7.85f, 68.0f), mats, meshes, 0.4f);
         // High-speed raft A: sweeps across the rapids on an east-west shuttle
@@ -795,12 +847,12 @@ public static class Level02TrypillianRiverlandsBuilder
         PlaceLogRaftBeaver(root, new Vector3(-1.6f, 7.0f, 90.6f), mats);
         CreatePysankaCompass(root, new Vector3(0.5f, 8.3f, 88.6f), mats, meshes, 3.0f);
         // Checkpoint Shrine terrace (mid-level save + "TRYPILLIAN RIVERLANDS" banner)
-        PlatformRecord cp = CreateTrypillianTerrace(root, "Z3_CheckpointShrineTerrace", new Vector3(0.0f, 7.4f, 96.6f), 8.4f, 6.4f, mats, meshes);
+        PlatformRecord cp = CreateTrypillianTerrace(root, "Z3_CheckpointShrineTerrace", new Vector3(0.0f, 7.4f, 96.6f), 8.4f, 6.4f, mats, meshes, includeGoldInlay: false);
         ValidateJump(log, "Z3 Rapid Raft B -> Checkpoint Shrine Terrace",
             new PlatformRecord { name = raftB.name, center = new Vector3(-0.2f, 7.0f, 90.6f), halfW = raftB.halfW, halfD = raftB.halfD, topY = 7.0f }, cp);
         BuildCheckpointShrine(root, new Vector3(0.0f, 7.4f, 97.0f), mats, meshes, checkpointAudio);
-        PlaceTrypillianPillar(root, new Vector3(-3.4f, 7.4f, 99.6f), 1.1f, mats, meshes, 14f);
-        PlaceTrypillianPillar(root, new Vector3(3.4f, 7.4f, 99.6f), 1.1f, mats, meshes, -14f);
+        PlaceTrypillianPillar(root, new Vector3(-3.75f, 7.4f, 99.6f), 1.05f, mats, meshes, 14f);
+        PlaceTrypillianPillar(root, new Vector3(3.75f, 7.4f, 99.6f), 1.05f, mats, meshes, -14f);
         PlaceSunflowerGlade(root, new Vector3(-3.0f, 7.4f, 94.6f), 0.82f, mats, 1.2f);
         PlaceSunflowerGlade(root, new Vector3(3.0f, 7.4f, 94.6f), 0.82f, mats, 2.6f);
         CreatePysankaCompass(root, new Vector3(-2.6f, 8.70f, 96.4f), mats, meshes, 4.2f);
@@ -840,8 +892,8 @@ public static class Level02TrypillianRiverlandsBuilder
         CreateRotatingSpikeGantry(root, "Z4_SunkenSunBlades", new Vector3(0.0f, 8.9f, 119.0f), 2.6f, 0.27f, mats);
         CreatePatrollingEnemy(root, "Z4_SunMask_TempleIsle", true,
             new[] { new Vector3(-2.8f, 8.9f, 121.2f), new Vector3(2.8f, 8.9f, 121.2f) }, 0.21f, mats);
-        PlaceTrypillianPillar(root, new Vector3(-3.4f, 8.9f, 116.2f), 1.3f, mats, meshes, 12f);
-        PlaceTrypillianPillar(root, new Vector3(3.4f, 8.9f, 116.2f), 1.3f, mats, meshes, -12f);
+        PlaceTrypillianPillar(root, new Vector3(-3.65f, 8.9f, 116.2f), 1.2f, mats, meshes, 12f);
+        PlaceTrypillianPillar(root, new Vector3(3.65f, 8.9f, 116.2f), 1.2f, mats, meshes, -12f);
         CreatePysankaCompass(root, new Vector3(-2.8f, 10.15f, 119.4f), mats, meshes, 2.2f);
         CreatePysankaCompass(root, new Vector3(2.8f, 10.15f, 119.4f), mats, meshes, 3.4f);
         // Moving stone platform loop B (figure-8 sweep to the east)
@@ -901,12 +953,12 @@ public static class Level02TrypillianRiverlandsBuilder
         // Climbing terrace 1 — right at the foot of the roaring falls
         PlatformRecord f1 = CreateTrypillianTerrace(root, "Z5_FallsFootTerrace", new Vector3(0f, 10.3f, 141.2f), 4.2f, 3.6f, mats, meshes);
         ValidateJump(log, "Z4 Plaza Exit -> Z5 Falls Foot", z4Exit, f1);
-        PlaceTrypillianPillar(root, new Vector3(-1.6f, 10.3f, 143.0f), 3.4f, mats, meshes, 8f);
+        PlaceTrypillianPillar(root, new Vector3(-1.75f, 10.3f, 143.0f), 1.05f, mats, meshes, 8f);
         CreatePysankaCompass(root, new Vector3(0.0f, 11.55f, 141.2f), mats, meshes, 0.4f);
         // Climbing terrace 2 — west switchback (elevated)
         PlatformRecord f2 = CreateTrypillianTerrace(root, "Z5_SolarClimbStone_West", new Vector3(-3.4f, 10.9f, 146.2f), 3.8f, 3.4f, mats, meshes);
         ValidateJump(log, "Z5 Falls Foot -> Solar Climb Stone W", f1, f2);
-        PlaceTrypillianPillar(root, new Vector3(-5.0f, 10.9f, 147.6f), 2.6f, mats, meshes, 20f);
+        PlaceTrypillianPillar(root, new Vector3(-4.95f, 10.9f, 147.6f), 1.25f, mats, meshes, 20f);
         CreatePysankaCompass(root, new Vector3(-3.4f, 12.15f, 146.2f), mats, meshes, 1.5f);
         // Moving solar stone platform (east-west shuttle across the falls)
         PlatformRecord f3 = CreateMovingStonePlatform(
@@ -932,13 +984,13 @@ public static class Level02TrypillianRiverlandsBuilder
         PlatformRecord f5 = CreateTrypillianTerrace(root, "Z5_FallsTopClimb_West", new Vector3(-2.8f, 12.95f, 165.6f), 3.8f, 3.4f, mats, meshes);
         ValidateJump(log, "Z5 Leap Stone -> Falls Top Climb", f4, f5);
         CreatePysankaCompass(root, new Vector3(-2.8f, 14.2f, 165.6f), mats, meshes, 4.4f);
-        PlaceTrypillianPillar(root, new Vector3(-4.3f, 12.95f, 167.0f), 2.8f, mats, meshes, 26f);
+        PlaceTrypillianPillar(root, new Vector3(-4.35f, 12.95f, 167.0f), 1.25f, mats, meshes, 26f);
         // Grand Solar Arch summit — finish portal to Level 3 ("Aurora Sun Peaks")
         PlatformRecord summit = CreateTrypillianTerrace(root, "Z5_SolarArchSummit", new Vector3(0f, 13.5f, 172.4f), 10.6f, 8.6f, mats, meshes);
         ValidateJump(log, "Z5 Falls Top Climb -> Solar Arch Summit", f5, summit);
         BuildGrandSolarFinishArch(root, new Vector3(0f, 13.5f, 174.6f), mats, meshes);
-        PlaceTrypillianPillar(root, new Vector3(-4.0f, 13.5f, 169.8f), 1.2f, mats, meshes, 10f);
-        PlaceTrypillianPillar(root, new Vector3(4.0f, 13.5f, 169.8f), 1.2f, mats, meshes, -10f);
+        PlaceTrypillianPillar(root, new Vector3(-4.65f, 13.5f, 169.8f), 1.15f, mats, meshes, 10f);
+        PlaceTrypillianPillar(root, new Vector3(4.65f, 13.5f, 169.8f), 1.15f, mats, meshes, -10f);
         PlaceSunflowerGlade(root, new Vector3(-4.2f, 13.5f, 173.0f), 1.0f, mats, 0.3f);
         PlaceSunflowerGlade(root, new Vector3(4.2f, 13.5f, 173.0f), 1.0f, mats, 1.5f);
         PlaceCrystalCluster(root, new Vector3(-4.8f, 13.5f, 176.6f), 1.5f, mats.crystalEmerald, meshes);
@@ -961,19 +1013,21 @@ public static class Level02TrypillianRiverlandsBuilder
         // Grassy mossy top deck (riverbank meadow)
         CreateMeshChild(root.transform, "BankTop", PrimitiveType.Cube,
             new Vector3(0f, -0.12f, 0f), new Vector3(width, 0.24f, depth), grassy ? mats.riverbankGrass : mats.riverMoss);
-        // A lighter trimmed inner strip so the deck reads as a mown bank, not a flat plate
+        // Offset inner grass strip (+0.03f above BankTop surface at Y=0) to eliminate Z-fighting
         CreateMeshChild(root.transform, "BankTrim", PrimitiveType.Cube,
-            new Vector3(0f, -0.05f, 0f), new Vector3(width * 0.72f, 0.10f, depth * 0.72f), mats.riverbankGrassLight);
-        // Warm river-rock rim under the grass
+            new Vector3(0f, DeckOverlayOffset - 0.05f, 0f), new Vector3(width * 0.72f, 0.10f, depth * 0.72f), mats.riverbankGrassLight);
+        // Warm river-rock rim tucked 0.01f under the grass (no gap, no coplanar face)
         CreateMeshChild(root.transform, "BankRockRim", PrimitiveType.Cube,
-            new Vector3(0f, -0.44f, 0f), new Vector3(width * 1.05f, 0.36f, depth * 1.05f), mats.riverRockWarm);
+            new Vector3(0f, -0.41f, 0f), new Vector3(width * 1.05f, 0.36f, depth * 1.05f), mats.riverRockWarm);
         // Faceted mossy underside crag
         GameObject crag = CreateCustomMeshChild(root.transform, "BankCrag", meshes.cragIsland,
             new Vector3(0f, -0.58f, 0f), new Vector3(width * 0.52f, cragHeight, depth * 0.52f), mats.riverRock);
         crag.transform.localRotation = Quaternion.Euler(0f, (name.GetHashCode() & 7) * 45f, 0f);
-        return new PlatformRecord { name = name, center = center, halfW = width * 0.5f, halfD = depth * 0.5f, topY = center.y };
+        PlatformRecord rec = new PlatformRecord { name = name, center = center, halfW = width * 0.5f, halfD = depth * 0.5f, topY = center.y };
+        allPlatforms.Add(rec);
+        return rec;
     }
-    private static PlatformRecord CreateTrypillianTerrace(Transform parent, string name, Vector3 center, float width, float depth, RiverMats mats, RiverMeshes meshes)
+    private static PlatformRecord CreateTrypillianTerrace(Transform parent, string name, Vector3 center, float width, float depth, RiverMats mats, RiverMeshes meshes, bool includeGoldInlay = true)
     {
         GameObject root = new GameObject(name);
         root.transform.SetParent(parent);
@@ -987,13 +1041,18 @@ public static class Level02TrypillianRiverlandsBuilder
             new Vector3(0f, -0.14f, 0f), new Vector3(width, 0.28f, depth), mats.trypillianIvory);
         CreateMeshChild(root.transform, "TerracottaBand", PrimitiveType.Cube,
             new Vector3(0f, -0.42f, 0f), new Vector3(width * 1.05f, 0.30f, depth * 1.05f), mats.trypillianClay);
-        // Carved golden rhombus inlay (Trypillian sun symbol) flush on the deck
-        GameObject diamond = CreateMeshChild(root.transform, "GoldRombInlay", PrimitiveType.Cube,
-            new Vector3(0f, -0.10f, 0f), new Vector3(Mathf.Min(width, depth) * 0.34f, 0.04f, Mathf.Min(width, depth) * 0.34f), mats.sunGold);
-        diamond.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+        // Carved golden rhombus inlay raised +0.03f above IvoryDeck top (Y=0) so it renders cleanly with zero Z-fighting
+        if (includeGoldInlay)
+        {
+            GameObject diamond = CreateMeshChild(root.transform, "GoldRombInlay", PrimitiveType.Cube,
+                new Vector3(0f, DeckOverlayOffset - 0.02f, 0f), new Vector3(Mathf.Min(width, depth) * 0.34f, 0.04f, Mathf.Min(width, depth) * 0.34f), mats.sunGold);
+            diamond.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+        }
         CreateCustomMeshChild(root.transform, "StoneUnderCrag", meshes.cragIsland,
             new Vector3(0f, -0.55f, 0f), new Vector3(width * 0.48f, 1.9f, depth * 0.48f), mats.trypillianDark);
-        return new PlatformRecord { name = name, center = center, halfW = width * 0.5f, halfD = depth * 0.5f, topY = center.y };
+        PlatformRecord rec = new PlatformRecord { name = name, center = center, halfW = width * 0.5f, halfD = depth * 0.5f, topY = center.y };
+        allPlatforms.Add(rec);
+        return rec;
     }
     private static PlatformRecord CreateMovingLogPlatform(Transform parent, string name, Vector3 startPos, Vector3[] waypoints, float width, float depth, float speed, RiverMats mats, RiverMeshes meshes, float phase = 0f)
     {
@@ -1048,7 +1107,9 @@ public static class Level02TrypillianRiverlandsBuilder
             GameObject bobPivot = new GameObject("RaftBob");
             bobPivot.transform.SetParent(mover.transform, false);
         }
-        return new PlatformRecord { name = name, center = startPos, halfW = width * 0.5f, halfD = depth * 0.5f, topY = startPos.y };
+        PlatformRecord rec = new PlatformRecord { name = name, center = startPos, halfW = width * 0.5f, halfD = depth * 0.5f, topY = startPos.y };
+        allPlatforms.Add(rec);
+        return rec;
     }
     private static PlatformRecord CreateMovingStonePlatform(Transform parent, string name, Vector3 startPos, Vector3[] waypoints, float width, float depth, float speed, RiverMats mats)
     {
@@ -1073,7 +1134,9 @@ public static class Level02TrypillianRiverlandsBuilder
             new Vector3(0f, -0.40f, 0f), new Vector3(width * 1.05f, 0.28f, depth * 1.05f), mats.riverSandstone);
         CreateMeshChild(mover.transform, "GlowTrim", PrimitiveType.Cube,
             new Vector3(0f, -0.56f, 0f), new Vector3(width * 0.72f, 0.14f, depth * 0.72f), mats.crystalCyan);
-        return new PlatformRecord { name = name, center = startPos, halfW = width * 0.5f, halfD = depth * 0.5f, topY = startPos.y };
+        PlatformRecord rec = new PlatformRecord { name = name, center = startPos, halfW = width * 0.5f, halfD = depth * 0.5f, topY = startPos.y };
+        allPlatforms.Add(rec);
+        return rec;
     }
     private static void PlaceTrypillianPillar(Transform parent, Vector3 basePos, float scale, RiverMats mats, RiverMeshes meshes, float yaw)
     {
@@ -1107,28 +1170,26 @@ public static class Level02TrypillianRiverlandsBuilder
     }
     private static void PlaceTrypillianGateArch(Transform parent, Vector3 baseCenter, float width, float height, RiverMats mats, RiverMeshes meshes)
     {
+        // Zone 1 boundary gateway: twin Trypillian pillars flanked wide to the left/right edges.
+        // Spanning ArchBeam, ArchBeamIvory, SunEmblem ring, and SunGem were removed so the
+        // center 40% camera-to-player sightline into Zone 2 stays completely unobstructed.
         GameObject arch = new GameObject("Trypillian_GateArch");
         arch.transform.SetParent(parent);
         arch.transform.position = baseCenter;
         for (int side = -1; side <= 1; side += 2)
         {
             CreateCustomMeshChild(arch.transform, $"Pillar_{side}", meshes.flutedPillar,
-                new Vector3(side * width * 0.5f, height * 0.5f, 0f), new Vector3(0.68f, height, 0.68f), mats.trypillianIvory);
+                new Vector3(side * width * 0.5f, height * 0.5f, 0f), new Vector3(0.62f, height, 0.62f), mats.trypillianIvory);
             CreateMeshChild(arch.transform, $"GateBase_{side}", PrimitiveType.Cube,
-                new Vector3(side * width * 0.5f, 0.15f, 0f), new Vector3(1.1f, 0.3f, 1.1f), mats.trypillianClay);
+                new Vector3(side * width * 0.5f, 0.15f, 0f), new Vector3(1.05f, 0.3f, 1.05f), mats.trypillianClay);
             CreateMeshChild(arch.transform, $"Cap_{side}", PrimitiveType.Cube,
-                new Vector3(side * width * 0.5f, height + 0.15f, 0f), new Vector3(1.2f, 0.3f, 1.2f), mats.trypillianClay);
+                new Vector3(side * width * 0.5f, height + 0.15f, 0f), new Vector3(1.15f, 0.3f, 1.15f), mats.trypillianClay);
             CreateMeshChild(arch.transform, $"PaintedBand_{side}", PrimitiveType.Cylinder,
-                new Vector3(side * width * 0.5f, height * 0.55f, 0f), new Vector3(0.82f, 0.10f, 0.82f), mats.trypillianPainted);
+                new Vector3(side * width * 0.5f, height * 0.55f, 0f), new Vector3(0.80f, 0.10f, 0.80f), mats.trypillianPainted);
+            // Compact sun-gold finial orb atop each flanking pillar (no spanning ring or beam)
+            CreateMeshChild(arch.transform, $"CapOrb_{side}", PrimitiveType.Sphere,
+                new Vector3(side * width * 0.5f, height + 0.52f, 0f), new Vector3(0.36f, 0.36f, 0.36f), mats.sunGold);
         }
-        CreateMeshChild(arch.transform, "ArchBeam", PrimitiveType.Cube,
-            new Vector3(0f, height + 0.45f, 0f), new Vector3(width + 1.8f, 0.52f, 1.0f), mats.trypillianClay);
-        CreateMeshChild(arch.transform, "ArchBeamIvory", PrimitiveType.Cube,
-            new Vector3(0f, height + 0.76f, 0f), new Vector3(width + 1.2f, 0.16f, 0.86f), mats.trypillianIvory);
-        CreateCustomMeshChild(arch.transform, "SunEmblem", meshes.torusRing,
-            new Vector3(0f, height + 1.45f, 0f), new Vector3(1.25f, 1.25f, 1.25f), mats.sunGold);
-        CreateCustomMeshChild(arch.transform, "SunGem", meshes.crystalOcta,
-            new Vector3(0f, height + 1.45f, 0f), new Vector3(0.5f, 0.72f, 0.5f), mats.crystalGold);
     }
     private static void PlaceSunflowerGlade(Transform parent, Vector3 basePos, float scale, RiverMats mats, float phase)
     {
@@ -1289,34 +1350,32 @@ public static class Level02TrypillianRiverlandsBuilder
         GameObject shrine = new GameObject("Checkpoint_Shrine_Riverlands");
         shrine.transform.SetParent(parent);
         shrine.transform.position = baseCenter;
-        // Twin carved Trypillian pillars flanking the golden diamond checkpoint pad
+        // Twin carved Trypillian pillars flanked wide to the terrace outer edges.
+        // Spanning Lintel, LintelIvory, and LintelSunRing were removed so the forward sightline stays clear.
+        const float pillarSpacing = 3.75f;
         for (int side = -1; side <= 1; side += 2)
         {
             CreateCustomMeshChild(shrine.transform, $"Pillar_{side}", meshes.flutedPillar,
-                new Vector3(side * 2.85f, 1.95f, 0.2f), new Vector3(0.55f, 3.9f, 0.55f), mats.trypillianIvory);
+                new Vector3(side * pillarSpacing, 1.95f, 0.2f), new Vector3(0.55f, 3.9f, 0.55f), mats.trypillianIvory);
             CreateMeshChild(shrine.transform, $"PillarBase_{side}", PrimitiveType.Cube,
-                new Vector3(side * 2.85f, 0.16f, 0.2f), new Vector3(0.8f, 0.32f, 0.8f), mats.trypillianClay);
+                new Vector3(side * pillarSpacing, 0.16f, 0.2f), new Vector3(0.8f, 0.32f, 0.8f), mats.trypillianClay);
             CreateMeshChild(shrine.transform, $"PillarBand_{side}", PrimitiveType.Cylinder,
-                new Vector3(side * 2.85f, 2.5f, 0.2f), new Vector3(0.66f, 0.1f, 0.66f), mats.trypillianPainted);
+                new Vector3(side * pillarSpacing, 2.5f, 0.2f), new Vector3(0.66f, 0.1f, 0.66f), mats.trypillianPainted);
             CreateMeshChild(shrine.transform, $"PillarCap_{side}", PrimitiveType.Cube,
-                new Vector3(side * 2.85f, 3.95f, 0.2f), new Vector3(1.1f, 0.3f, 1.1f), mats.trypillianClay);
+                new Vector3(side * pillarSpacing, 3.95f, 0.2f), new Vector3(1.1f, 0.3f, 1.1f), mats.trypillianClay);
         }
-        CreateMeshChild(shrine.transform, "Lintel", PrimitiveType.Cube,
-            new Vector3(0f, 4.2f, 0.2f), new Vector3(6.8f, 0.45f, 0.9f), mats.trypillianClay);
-        CreateMeshChild(shrine.transform, "LintelIvory", PrimitiveType.Cube,
-            new Vector3(0f, 4.46f, 0.2f), new Vector3(6.2f, 0.16f, 0.78f), mats.trypillianIvory);
-        CreateCustomMeshChild(shrine.transform, "LintelSunRing", meshes.torusRing,
-            new Vector3(0f, 4.72f, 0.2f), new Vector3(1.2f, 1.2f, 1.2f), mats.sunGold);
         // Glowing beacon diamonds that ignite from dormant teal to radiant gold
         GameObject leftFlame = CreateCustomMeshChild(shrine.transform, "BeaconFlame_L", meshes.crystalOcta,
-            new Vector3(-2.85f, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.checkpointDormant);
+            new Vector3(-pillarSpacing, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.checkpointDormant);
         GameObject rightFlame = CreateCustomMeshChild(shrine.transform, "BeaconFlame_R", meshes.crystalOcta,
-            new Vector3(2.85f, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.checkpointDormant);
+            new Vector3(pillarSpacing, 4.65f, 0.2f), new Vector3(0.55f, 0.85f, 0.55f), mats.checkpointDormant);
+        // Raised high above the lane so the shrine reads clearly without obstructing the camera
         GameObject centerRomb = CreateCustomMeshChild(shrine.transform, "CenterRombBeacon", meshes.crystalOcta,
-            new Vector3(0f, 5.2f, 0.2f), new Vector3(0.85f, 1.15f, 0.85f), mats.checkpointDormant);
+            new Vector3(0f, 6.6f, 0.2f), new Vector3(0.85f, 1.15f, 0.85f), mats.checkpointDormant);
         AddAmbientSpin(centerRomb, new Vector3(0f, 48f, 0f), 0.18f);
+        // Single crisp golden checkpoint diamond raised +0.03f above IvoryDeck (Y=0) to avoid Z-fighting
         GameObject pad = CreateMeshChild(shrine.transform, "RombPad", PrimitiveType.Cube,
-            new Vector3(0f, 0.03f, 0f), new Vector3(2.4f, 0.06f, 2.4f), mats.sunGold);
+            new Vector3(0f, DeckOverlayOffset - 0.02f, 0f), new Vector3(2.4f, 0.04f, 2.4f), mats.sunGold);
         pad.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
         // Spawn point
         GameObject spawnPt = new GameObject("CheckpointSpawnPoint");
@@ -1439,68 +1498,56 @@ public static class Level02TrypillianRiverlandsBuilder
         GameObject arch = new GameObject("SolarPillar_FinishArch");
         arch.transform.SetParent(parent);
         arch.transform.position = baseCenter;
-        // Grand twin Trypillian solar pillars rising over the falls
+        // Grand twin Trypillian solar pillars flanked wide to the summit outer edges.
+        // Spanning ArchLintel, ArchRibs, and giant FinishSunHalo ring were removed, and
+        // the flagpole/flag/crest moved off center onto the right pillar so the portal
+        // sightline into Level 3 is wide open.
+        const float pillarSpacing = 4.45f;
         for (int side = -1; side <= 1; side += 2)
         {
             CreateCustomMeshChild(arch.transform, $"ArchPillar_{side}", meshes.flutedPillar,
-                new Vector3(side * 3.2f, 3.0f, 0f), new Vector3(0.82f, 6.0f, 0.82f), mats.trypillianIvory);
+                new Vector3(side * pillarSpacing, 3.0f, 0f), new Vector3(0.82f, 6.0f, 0.82f), mats.trypillianIvory);
             CreateMeshChild(arch.transform, $"ArchBase_{side}", PrimitiveType.Cube,
-                new Vector3(side * 3.2f, 0.32f, 0f), new Vector3(1.5f, 0.64f, 1.5f), mats.trypillianClay);
+                new Vector3(side * pillarSpacing, 0.32f, 0f), new Vector3(1.5f, 0.64f, 1.5f), mats.trypillianClay);
             CreateMeshChild(arch.transform, $"ArchBand_{side}", PrimitiveType.Cylinder,
-                new Vector3(side * 3.2f, 3.0f, 0f), new Vector3(1.08f, 0.16f, 1.08f), mats.trypillianPainted);
+                new Vector3(side * pillarSpacing, 3.0f, 0f), new Vector3(1.08f, 0.16f, 1.08f), mats.trypillianPainted);
             CreateMeshChild(arch.transform, $"ArchGoldBand_{side}", PrimitiveType.Cylinder,
-                new Vector3(side * 3.2f, 4.6f, 0f), new Vector3(0.96f, 0.10f, 0.96f), mats.sunGold);
+                new Vector3(side * pillarSpacing, 4.6f, 0f), new Vector3(0.96f, 0.10f, 0.96f), mats.sunGold);
             CreateMeshChild(arch.transform, $"ArchCap_{side}", PrimitiveType.Cube,
-                new Vector3(side * 3.2f, 6.18f, 0f), new Vector3(1.6f, 0.38f, 1.6f), mats.trypillianClay);
+                new Vector3(side * pillarSpacing, 6.18f, 0f), new Vector3(1.6f, 0.38f, 1.6f), mats.trypillianClay);
             GameObject brazier = CreateCustomMeshChild(arch.transform, $"BrazierFlame_{side}", meshes.crystalOcta,
-                new Vector3(side * 3.2f, 6.85f, 0f), new Vector3(0.68f, 1.1f, 0.68f), mats.crystalGold);
+                new Vector3(side * pillarSpacing, 6.85f, 0f), new Vector3(0.68f, 1.1f, 0.68f), mats.crystalGold);
             AddAmbientSpin(brazier, new Vector3(0f, 55f, 0f), 0.16f);
         }
-        // Curved solar arch ribs spanning the lintel
-        for (int i = 0; i < 7; i++)
-        {
-            float t = i / 6f;
-            float x = Mathf.Lerp(-3.2f, 3.2f, t);
-            float y = 6.4f + Mathf.Sin(t * Mathf.PI) * 1.9f;
-            GameObject rib = CreateCustomMeshChild(arch.transform, $"ArchRib_{i}", meshes.riverArchRib,
-                new Vector3(x, y, 0f), new Vector3(1.25f, 0.72f, 1.05f), i % 2 == 0 ? mats.trypillianClay : mats.trypillianIvory);
-            rib.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(40f, -40f, t));
-        }
-        CreateMeshChild(arch.transform, "ArchLintel", PrimitiveType.Cube,
-            new Vector3(0f, 6.55f, 0f), new Vector3(7.6f, 0.5f, 1.0f), mats.trypillianClay);
-        // Golden Sun-Ring halo behind the portal
-        GameObject halo = CreateCustomMeshChild(arch.transform, "FinishSunHalo", meshes.torusRing,
-            new Vector3(0f, 3.3f, 1.0f), new Vector3(4.2f, 4.2f, 4.2f), mats.sunGold);
-        AddAmbientSpin(halo, new Vector3(0f, 0f, 14f), 0f);
-        // Sculpted sun dial at the apex
+        // Sculpted solar dial crowning the left flanking pillar
         GameObject dial = CreateCustomMeshChild(arch.transform, "SolarDial", meshes.sunDial,
-            new Vector3(0f, 8.85f, 0f), new Vector3(1.6f, 1.6f, 1.6f), mats.crystalGold);
+            new Vector3(-pillarSpacing, 8.05f, 0f), new Vector3(1.35f, 1.35f, 1.35f), mats.crystalGold);
         AddAmbientSpin(dial, new Vector3(0f, 22f, 0f), 0.12f);
-        // Hero flagpole + Ukrainian azure & gold flag
+        // Hero flagpole + Ukrainian azure & gold flag mounted on the right flanking pillar
         CreateMeshChild(arch.transform, "FlagPole", PrimitiveType.Cylinder,
-            new Vector3(0f, 4.3f, 0.55f), new Vector3(0.2f, 4.3f, 0.2f), mats.sunGold);
+            new Vector3(pillarSpacing, 4.6f, 0.85f), new Vector3(0.18f, 4.6f, 0.18f), mats.sunGold);
         GameObject tryzubTop = CreateCustomMeshChild(arch.transform, "Tryzub_Crest_Finial", meshes.tryzub,
-            new Vector3(0f, 10.4f, 0.55f), new Vector3(1.0f, 1.0f, 1.0f), mats.ukraineGold);
+            new Vector3(pillarSpacing, 9.8f, 0.85f), new Vector3(0.95f, 0.95f, 0.95f), mats.ukraineGold);
         AddAmbientBobAndSway(tryzubTop, 0.08f, 1.6f, new Vector3(0f, 14f, 0f), 1.1f, 0f);
         GameObject flagPivot = new GameObject("HeroFlagPivot");
         flagPivot.transform.SetParent(arch.transform, false);
-        flagPivot.transform.localPosition = new Vector3(0.12f, 4.95f, 0.55f);
+        flagPivot.transform.localPosition = new Vector3(pillarSpacing + 0.12f, 7.6f, 0.85f);
         AddAmbientBobAndSway(flagPivot, 0f, 1f, new Vector3(0f, 10f, 0f), 2.4f, 0f);
         CreateCustomMeshChild(flagPivot.transform, "Flag_TopAzure", meshes.flagWave,
-            new Vector3(0.15f, 0.55f, 0f), new Vector3(3.1f, 1.0f, 1f), mats.flagAzure);
+            new Vector3(1.35f, 0.42f, 0f), new Vector3(2.6f, 0.82f, 1f), mats.flagAzure);
         CreateCustomMeshChild(flagPivot.transform, "Flag_BottomGold", meshes.flagWave,
-            new Vector3(0.15f, -0.55f, 0f), new Vector3(3.1f, 1.0f, 1f), mats.flagGold);
+            new Vector3(1.35f, -0.42f, 0f), new Vector3(2.6f, 0.82f, 1f), mats.flagGold);
         // Finish Trigger using existing Finish.cs (loads buildIndex + 1 -> Level 3!)
         GameObject finish = new GameObject("Finish");
         finish.transform.SetParent(arch.transform, false);
         finish.transform.localPosition = new Vector3(0f, 1.9f, 0.3f);
         BoxCollider col = finish.AddComponent<BoxCollider>();
         col.isTrigger = true;
-        col.size = new Vector3(4.6f, 3.6f, 2.6f);
+        col.size = new Vector3(5.6f, 3.6f, 2.8f);
         finish.AddComponent<Finish>();
-        // Glowing golden portal threshold ring
+        // Compact flat golden portal threshold ring resting on the summit deck (+0.10f)
         GameObject beam = CreateCustomMeshChild(finish.transform, "FinishPortalRing", meshes.torusRing,
-            new Vector3(0f, -0.4f, 0f), new Vector3(2.1f, 2.1f, 2.1f), mats.crystalGold);
+            new Vector3(0f, -1.80f, 0f), new Vector3(1.1f, 1.1f, 1.1f), mats.crystalGold);
         beam.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
         AddAmbientSpin(beam, new Vector3(0f, 0f, 40f), 0.12f);
     }
@@ -1702,11 +1749,11 @@ public static class Level02TrypillianRiverlandsBuilder
                 peakPositions[i], new Vector3(s, s * 0.95f, s * 0.85f), mats.distantMountain);
             peak.transform.localRotation = Quaternion.Euler(0f, i * 37f, 0f);
         }
-        // Distant river islets with pines sitting on the water (grounded on the river line, not floating)
+        // Distant river islets with pines seated solidly in the unified Y=-1.8f water plane
         Vector3[] farIsles =
         {
-            new Vector3(-27f, -1.9f, 22f), new Vector3(29f, -1.9f, 50f), new Vector3(-31f, -1.9f, 82f),
-            new Vector3(33f, -1.9f, 110f), new Vector3(-29f, -1.9f, 146f), new Vector3(31f, -1.9f, 154f)
+            new Vector3(-27f, -1.75f, 22f), new Vector3(29f, -1.75f, 50f), new Vector3(-31f, -1.75f, 82f),
+            new Vector3(33f, -1.75f, 110f), new Vector3(-29f, -1.75f, 146f), new Vector3(31f, -1.75f, 154f)
         };
         for (int i = 0; i < farIsles.Length; i++)
         {
@@ -1716,16 +1763,18 @@ public static class Level02TrypillianRiverlandsBuilder
             CreateCustomMeshChild(isle.transform, "Rock", meshes.cragIsland,
                 Vector3.zero, new Vector3(4.5f, 5.5f, 4.5f), mats.riverRock);
             CreateCustomMeshChild(isle.transform, "GrassCap", meshes.riverbankIsland,
-                new Vector3(0f, 0.42f, 0f), new Vector3(3.6f, 0.65f, 3.6f), mats.riverbankGrass);
-            PlacePineTree(isle.transform, new Vector3(1.4f, 0.5f, 0.6f), 0.85f, mats);
-            PlacePineTree(isle.transform, new Vector3(-1.2f, 0.5f, -0.8f), 1.0f, mats);
+                new Vector3(0f, 0.05f, 0f), new Vector3(3.6f, 0.65f, 3.6f), mats.riverbankGrass);
+            PlacePineTree(isle.transform, new Vector3(1.4f, 0.15f, 0.6f), 0.85f, mats);
+            PlacePineTree(isle.transform, new Vector3(-1.2f, 0.15f, -0.8f), 1.0f, mats);
         }
     }
     private static void PlacePineTree(Transform parent, Vector3 basePos, float scale, RiverMats mats)
     {
+        // basePos is in parent local space; using world position previously collapsed
+        // every distant isle's pine trees onto the spawn island in front of the camera.
         GameObject pine = new GameObject("PineTree");
-        pine.transform.SetParent(parent);
-        pine.transform.position = basePos;
+        pine.transform.SetParent(parent, false);
+        pine.transform.localPosition = basePos;
         pine.transform.localScale = Vector3.one * scale;
         CreateMeshChild(pine.transform, "Trunk", PrimitiveType.Cylinder,
             new Vector3(0f, 0.55f, 0f), new Vector3(0.16f, 0.55f, 0.16f), mats.pineTrunk);
@@ -1890,7 +1939,7 @@ public static class Level02TrypillianRiverlandsBuilder
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.Skybox;
         cam.backgroundColor = new Color(0.72f, 0.84f, 0.92f, 1f);
-        cam.fieldOfView = 60f;
+        cam.fieldOfView = CameraFieldOfView;
         cam.nearClipPlane = 0.3f;
         cam.farClipPlane = 900f;
         cam.depth = 0f;
@@ -1898,17 +1947,17 @@ public static class Level02TrypillianRiverlandsBuilder
         DimCameraFollow follow = camObj.AddComponent<DimCameraFollow>();
         SerializedObject so = new SerializedObject(follow);
         so.FindProperty("target").objectReferenceValue = player.transform;
-        so.FindProperty("followOffset").vector3Value = new Vector3(0f, 6.6f, -8.6f);
-        so.FindProperty("lookAheadDistance").floatValue = 3.2f;
-        so.FindProperty("lookAtHeight").floatValue = 1.2f;
+        so.FindProperty("followOffset").vector3Value = CameraFollowOffset;
+        so.FindProperty("lookAheadDistance").floatValue = CameraLookAheadDistance;
+        so.FindProperty("lookAtHeight").floatValue = CameraLookAtHeight;
         so.FindProperty("positionSmoothTime").floatValue = 0.16f;
         so.FindProperty("rotationSmoothSpeed").floatValue = 8f;
         so.FindProperty("maxLeadSpeed").floatValue = 9f;
         so.ApplyModifiedPropertiesWithoutUndo();
         Vector3 startAnchor = player.transform.position;
-        camObj.transform.position = startAnchor + new Vector3(0f, 6.6f, -8.6f);
+        camObj.transform.position = startAnchor + CameraFollowOffset;
         camObj.transform.rotation = Quaternion.LookRotation(
-            (startAnchor + Vector3.up * 1.2f) - camObj.transform.position,
+            (startAnchor + Vector3.up * CameraLookAtHeight) - camObj.transform.position,
             Vector3.up
         );
     }
@@ -2030,21 +2079,28 @@ public static class Level02TrypillianRiverlandsBuilder
         GameObject camObj = new GameObject("_TempVerifyCamera");
         Camera cam = camObj.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.Skybox;
-        cam.fieldOfView = 58f;
+        cam.fieldOfView = CameraFieldOfView;
         cam.nearClipPlane = 0.3f;
         cam.farClipPlane = 600f;
+        Vector3 spawnAnchor = player.transform.position;
         RenderShot(cam, "01_zone1_spawn_view.png",
-            new Vector3(-0.6f, 6.0f, -7.0f),
-            new Vector3(0.0f, 1.0f, 9.5f));
+            spawnAnchor + CameraFollowOffset,
+            spawnAnchor + Vector3.up * CameraLookAtHeight);
         RenderShot(cam, "02_zone1_log_rafts_and_gate.png",
-            new Vector3(8.5f, 7.4f, 21.0f),
-            new Vector3(0.0f, 1.8f, 31.0f));
+            new Vector3(0.0f, 1.52f, 29.5f) + CameraFollowOffset,
+            new Vector3(0.0f, 1.52f + CameraLookAtHeight, 29.5f));
         RenderShot(cam, "03_zone2_trypillian_ruins.png",
-            new Vector3(15.5f, 13.0f, 41.0f),
-            new Vector3(0.0f, 5.6f, 57.0f));
+            new Vector3(21.0f, 15.5f, 38.0f),
+            new Vector3(-3.0f, 5.2f, 54.0f));
+        RenderShot(cam, "03b_zone2_spiral4_cam.png",
+            new Vector3(1.4f, 4.17f, 60.0f) + CameraFollowOffset,
+            new Vector3(1.4f, 4.17f + CameraLookAtHeight, 60.0f));
+        RenderShot(cam, "03c_zone2_spiral3_cam.png",
+            new Vector3(9.4f, 3.57f, 56.6f) + CameraFollowOffset,
+            new Vector3(9.4f, 3.57f + CameraLookAtHeight, 56.6f));
         RenderShot(cam, "04_zone3_rapids_checkpoint.png",
-            new Vector3(-10.5f, 13.0f, 74.0f),
-            new Vector3(0.0f, 7.8f, 96.0f));
+            new Vector3(0.0f, 8.02f, 94.0f) + CameraFollowOffset,
+            new Vector3(0.0f, 8.02f + CameraLookAtHeight, 94.0f));
         RenderShot(cam, "05_zone4_sunken_plaza.png",
             new Vector3(17.5f, 17.5f, 106.0f),
             new Vector3(0.0f, 9.2f, 121.0f));
@@ -2052,13 +2108,16 @@ public static class Level02TrypillianRiverlandsBuilder
             new Vector3(10.2f, 13.6f, 104.0f),
             new Vector3(13.6f, 11.9f, 99.9f));
         RenderShot(cam, "06_zone5_solar_pillar_falls.png",
-            new Vector3(11.0f, 18.5f, 158.0f),
-            new Vector3(0.0f, 14.6f, 174.0f));
+            new Vector3(0.0f, 14.12f, 170.0f) + CameraFollowOffset,
+            new Vector3(0.0f, 14.12f + CameraLookAtHeight, 170.0f));
         RenderShot(cam, "07_overview_panoramic.png",
             new Vector3(-74f, 58f, 44f),
             new Vector3(2.0f, 8.0f, 112.0f));
+        RenderShot(cam, "08_zone5_falls_angle.png",
+            new Vector3(15.0f, 19.5f, 160.0f),
+            new Vector3(0.0f, 11.5f, 182.0f));
         UnityEngine.Object.DestroyImmediate(camObj);
-        Debug.Log($"[Level02TrypillianRiverlandsBuilder] Captured 8 verification screenshots to {ScreenshotDir}");
+        Debug.Log($"[Level02TrypillianRiverlandsBuilder] Captured 11 verification screenshots to {ScreenshotDir}");
     }
     private static void RenderShot(Camera cam, string fileName, Vector3 camPos, Vector3 lookTarget)
     {
@@ -2104,6 +2163,184 @@ public static class Level02TrypillianRiverlandsBuilder
         string status = edgeGap <= maxReach * 0.84f ? "OK" : "FAIL";
         if (status == "FAIL") validationErrors++;
         log.Add($"{status} {label}: gap={edgeGap:F2}m, dy={dy:+0.00;-0.00;0.00}m, maxReach={maxReach:F2}m");
+    }
+    // =========================================================================
+    // SIGHTLINE AUDIT (adapted from Level01SunlitMeadowBuilder)
+    // =========================================================================
+    private static readonly string[] SightlineChordMarkers =
+    {
+        "ArchBeam", "ArchBeamIvory", "SunEmblem", "SunGem",
+        "TrypillianLintel", "TrypillianLintelSun",
+        "ArchLintel", "ArchRib", "FinishSunHalo",
+        "Lintel", "LintelIvory", "LintelSunRing",
+        "QueenHalo", "SunRing", "BrokenSunRing"
+    };
+    private static readonly string[] SightlineGatePillarMarkers =
+    {
+        "Pillar_", "ArchPillar_"
+    };
+    private const float SightlineMinChordSpan = 0.55f;
+    private const float SightlineFlatRingAspect = 0.35f;
+    private static bool IsSightlineChordMarker(GameObject obj)
+    {
+        string n = obj.name;
+        foreach (string marker in SightlineChordMarkers)
+        {
+            if (n == marker || n.StartsWith(marker)) return true;
+        }
+        return false;
+    }
+    private static bool IsSightlineGatePillar(GameObject obj)
+    {
+        string n = obj.name;
+        foreach (string marker in SightlineGatePillarMarkers)
+        {
+            if (n.StartsWith(marker)) return true;
+        }
+        return false;
+    }
+    /// <summary>
+    /// Walks the follow camera along every platform sample and flags any large ring,
+    /// arch beam or lintel protruding into the central 40% of the camera frame, plus
+    /// checks that flanking gate/shrine pillars stay outside the center 40% lane on
+    /// local approach (within 10 m ahead of the camera). Returns the number of flagged pieces.
+    /// </summary>
+    private static int AuditCameraSightlineCorridor(Transform worldRoot)
+    {
+        float halfV = Mathf.Tan(CameraFieldOfView * 0.5f * Mathf.Deg2Rad);
+        float halfH = halfV * 16f / 9f;
+        int flagged = 0;
+        foreach (Renderer r in worldRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            bool isChord = IsSightlineChordMarker(r.gameObject);
+            bool isGatePillar = IsSightlineGatePillar(r.gameObject);
+            if (!isChord && !isGatePillar) continue;
+            Bounds b = r.bounds;
+            if (isChord)
+            {
+                if (b.size.x < SightlineMinChordSpan && b.size.y < SightlineMinChordSpan) continue;
+                float flatSpan = Mathf.Max(b.size.x, b.size.z);
+                if (b.size.y <= flatSpan * SightlineFlatRingAspect) continue;
+            }
+            foreach (Vector3 sample in SightlineSamples)
+            {
+                Vector3 camPos = sample + CameraFollowOffset;
+                Vector3 forward = sample + Vector3.up * CameraLookAtHeight - camPos;
+                forward.Normalize();
+                Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+                Vector3 up = Vector3.Cross(forward, right).normalized;
+                float minX = float.MaxValue, maxX = float.MinValue;
+                float minY = float.MaxValue, maxY = float.MinValue;
+                float minZ = float.MaxValue;
+                bool anyInFront = false;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = new Vector3(
+                        (i & 1) == 0 ? b.min.x : b.max.x,
+                        (i & 2) == 0 ? b.min.y : b.max.y,
+                        (i & 4) == 0 ? b.min.z : b.max.z);
+                    Vector3 d = corner - camPos;
+                    float z = Vector3.Dot(d, forward);
+                    if (z <= 0.5f) continue;
+                    anyInFront = true;
+                    minZ = Mathf.Min(minZ, z);
+                    float nx = Vector3.Dot(d, right) / (z * halfH);
+                    float ny = Vector3.Dot(d, up) / (z * halfV);
+                    minX = Mathf.Min(minX, nx); maxX = Mathf.Max(maxX, nx);
+                    minY = Mathf.Min(minY, ny); maxY = Mathf.Max(maxY, ny);
+                }
+                if (!anyInFront) continue;
+                if (isGatePillar && minZ > 10.0f) continue;
+                if (maxX <= -0.4f || minX >= 0.4f || maxY <= -0.4f || minY >= 0.4f) continue;
+                flagged++;
+                Debug.LogWarning($"[Level02 Sightline] '{r.name}' ({(isGatePillar ? "pillar" : "chord")}) overlaps the camera centre lane " +
+                    $"from sample ({sample.x:F1},{sample.y:F1},{sample.z:F1}): " +
+                    $"x[{minX:F2},{maxX:F2}] y[{minY:F2},{maxY:F2}] minZ={minZ:F2}");
+                break;
+            }
+        }
+        if (flagged == 0)
+        {
+            Debug.Log("[Level02 Sightline] PASS: no ring, arch beam, lintel, or gate pillar cuts the centre lane of the follow camera.");
+        }
+        else
+        {
+            Debug.LogError($"[Level02 Sightline] FAIL: {flagged} ring/arch/lintel/pillar piece(s) overlap the camera centre lane.");
+        }
+        return flagged;
+    }
+    /// <summary>
+    /// Walks a 5x5 grid across every platform's walkable top surface and flags any
+    /// platform slab, underside crag, or colonnade structure that contains the follow
+    /// camera (near-clip black screen) or blocks the segment from camera to player.
+    /// </summary>
+    private static int AuditCameraOcclusion(Transform worldRoot)
+    {
+        const float camMargin = 0.45f;
+        var occluders = new List<KeyValuePair<GameObject, Bounds>>();
+        foreach (Renderer r in worldRoot.GetComponentsInChildren<Renderer>(true))
+        {
+            string n = r.name;
+            bool isSolidPlatform = n == "BankTop" || n == "BankRockRim" || n == "BankCrag"
+                || n == "IvoryDeck" || n == "TerracottaBand" || n == "StoneUnderCrag"
+                || n == "SlabTop" || n == "SlabRim"
+                || n == "TempleDais" || n == "TempleDaisBand" || n == "TempleDaisIvory"
+                || n.StartsWith("TempleColumn_") || n == "CentralSunColumn" || n.StartsWith("TempleCap_");
+            if (!isSolidPlatform) continue;
+            Bounds b = r.bounds;
+            b.Expand(camMargin * 2f);
+            occluders.Add(new KeyValuePair<GameObject, Bounds>(r.gameObject, b));
+        }
+
+        int flagged = 0;
+        var reported = new HashSet<string>();
+        foreach (PlatformRecord plat in allPlatforms)
+        {
+            GameObject platObj = GameObject.Find(plat.name);
+            Transform platTr = platObj != null ? platObj.transform : null;
+            for (int ix = -2; ix <= 2; ix++)
+            {
+                for (int iz = -2; iz <= 2; iz++)
+                {
+                    float fx = ix * 0.225f;
+                    float fz = iz * 0.225f;
+                    Vector3 anchor = new Vector3(
+                        plat.center.x + plat.halfW * 2f * fx,
+                        plat.topY + 0.62f,
+                        plat.center.z + plat.halfD * 2f * fz);
+                    Vector3 camPos = anchor + CameraFollowOffset;
+                    Vector3 target = anchor + Vector3.up * CameraLookAtHeight;
+                    Vector3 dir = target - camPos;
+                    float dist = dir.magnitude;
+                    if (dist < 0.01f) continue;
+                    Ray ray = new Ray(camPos, dir / dist);
+
+                    foreach (var kv in occluders)
+                    {
+                        GameObject occ = kv.Key;
+                        if (platTr != null && occ.transform.IsChildOf(platTr)) continue;
+                        Bounds b = kv.Value;
+                        bool inside = b.Contains(camPos);
+                        bool hit = inside || (b.IntersectRay(ray, out float enter) && enter >= 0f && enter <= dist);
+                        if (!hit) continue;
+                        string key = plat.name + "<-" + occ.transform.parent.name + "/" + occ.name;
+                        if (!reported.Add(key)) continue;
+                        flagged++;
+                        Debug.LogWarning($"[Level02 Occlusion] Player on '{plat.name}' at ({anchor.x:F1},{anchor.y:F1},{anchor.z:F1}): " +
+                            $"'{occ.transform.parent.name}/{occ.name}' {(inside ? "CONTAINS CAMERA" : "BLOCKS RAY")}!");
+                    }
+                }
+            }
+        }
+        if (flagged == 0)
+        {
+            Debug.Log("[Level02 Occlusion] PASS: zero platforms or colonnade columns clip or block the follow camera across all walkable surfaces.");
+        }
+        else
+        {
+            Debug.LogError($"[Level02 Occlusion] FAIL: {flagged} camera clipping/occlusion issue(s) found.");
+        }
+        return flagged;
     }
     // =========================================================================
     // HELPERS
