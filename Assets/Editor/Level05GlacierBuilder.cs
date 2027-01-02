@@ -1655,6 +1655,7 @@ public static class Level05GlacierBuilder
             "Assets/Scenes/Level03.unity",
             "Assets/Scenes/Level04.unity",
             "Assets/Scenes/Level05.unity",
+            "Assets/Scenes/Level06.unity",
             "Assets/Scenes/EndScreen.unity"
         };
 
@@ -1671,7 +1672,7 @@ public static class Level05GlacierBuilder
             }
         }
         EditorBuildSettings.scenes = scenes.ToArray();
-        Debug.Log("[Level05GlacierBuilder] Updated EditorBuildSettings: Level05 at index 5, EndScreen at index 6.");
+        Debug.Log("[Level05GlacierBuilder] Updated EditorBuildSettings: Level05 at index 5, Level06 at index 6, EndScreen at index 7.");
     }
 
     private static void CaptureVerificationScreenshots(GameObject player)
