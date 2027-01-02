@@ -337,14 +337,15 @@ public static class Level06EclipseCitadelBuilder
         CreatePysankaSunCompass(root, new Vector3(-3.2f, 3.55f, 44.2f), mats, meshes, 0.3f);
         ValidateJump(log, "Z2 Spire Base -> West Arc 1", baseDeck, westArc);
 
-        // Vertical bronze-obsidian lift on West flank
+        // Vertical bronze-obsidian lift on West flank (generous dwell pause + nearly flush low stop!)
         PlatformRecord liftWLow = CreateMovingObsidianSlab(
             root, "Z2_CoronaLift_W",
-            new Vector3(-4.0f, 2.80f, 50.2f),
-            new[] { new Vector3(-4.0f, 2.80f, 50.2f), new Vector3(-4.0f, 4.90f, 50.2f) },
-            4.4f, 4.0f, 0.16f, mats.terracotta, mats, meshes
+            new Vector3(-3.6f, 2.55f, 49.9f),
+            new[] { new Vector3(-3.6f, 2.55f, 49.9f), new Vector3(-3.6f, 4.95f, 49.9f) },
+            4.8f, 4.2f, 0.11f, mats.terracotta, mats, meshes,
+            waitSeconds: 1.35f
         );
-        PlatformRecord liftWHigh = new PlatformRecord { name = liftWLow.name, center = new Vector3(-4.0f, 4.90f, 50.2f), halfW = liftWLow.halfW, halfD = liftWLow.halfD, topY = 4.90f };
+        PlatformRecord liftWHigh = new PlatformRecord { name = liftWLow.name, center = new Vector3(-3.6f, 4.95f, 49.9f), halfW = liftWLow.halfW, halfD = liftWLow.halfD, topY = 4.95f };
         ValidateJump(log, "Z2 West Arc 1 -> Corona Lift W (low)", westArc, liftWLow);
 
         // West Spinner Perch with Rotating Eclipse Hazard Beam #1 (Rotate.cs)
@@ -365,14 +366,15 @@ public static class Level06EclipseCitadelBuilder
         );
         ValidateJump(log, "Z2 Spinner Perch W -> Center Bridge", perchW, midBridge);
 
-        // Vertical bronze-obsidian lift on East flank
+        // Vertical bronze-obsidian lift on East flank (generous dwell pause + nearly flush low stop!)
         PlatformRecord liftELow = CreateMovingObsidianSlab(
             root, "Z2_CoronaLift_E",
-            new Vector3(4.0f, 6.00f, 68.6f),
-            new[] { new Vector3(4.0f, 6.00f, 68.6f), new Vector3(4.0f, 7.90f, 68.6f) },
-            4.4f, 4.0f, 0.17f, mats.sunGold, mats, meshes
+            new Vector3(3.6f, 5.85f, 68.4f),
+            new[] { new Vector3(3.6f, 5.85f, 68.4f), new Vector3(3.6f, 7.95f, 68.4f) },
+            4.8f, 4.2f, 0.11f, mats.sunGold, mats, meshes,
+            waitSeconds: 1.35f
         );
-        PlatformRecord liftEHigh = new PlatformRecord { name = liftELow.name, center = new Vector3(4.0f, 7.90f, 68.6f), halfW = liftELow.halfW, halfD = liftELow.halfD, topY = 7.90f };
+        PlatformRecord liftEHigh = new PlatformRecord { name = liftELow.name, center = new Vector3(3.6f, 7.95f, 68.4f), halfW = liftELow.halfW, halfD = liftELow.halfD, topY = 7.95f };
         ValidateJump(log, "Z2 Center Bridge -> Corona Lift E (low)", midBridge, liftELow);
 
         // East Crown Terrace with counter-rotating Eclipse Hazard Beam #2
@@ -552,11 +554,12 @@ public static class Level06EclipseCitadelBuilder
 
         PlatformRecord secLiftLow = CreateMovingObsidianSlab(
             secretRoot, "Z4_SecretLift",
-            new Vector3(10.6f, 3.00f, 139.0f),
-            new[] { new Vector3(10.6f, 3.00f, 139.0f), new Vector3(10.6f, 4.90f, 139.0f) },
-            4.4f, 3.8f, 0.16f, mats.sunGold, mats, meshes
+            new Vector3(10.6f, 2.80f, 139.0f),
+            new[] { new Vector3(10.6f, 2.80f, 139.0f), new Vector3(10.6f, 4.95f, 139.0f) },
+            4.6f, 4.0f, 0.11f, mats.sunGold, mats, meshes,
+            waitSeconds: 1.35f
         );
-        PlatformRecord secLiftHigh = new PlatformRecord { name = secLiftLow.name, center = new Vector3(10.6f, 4.90f, 139.0f), halfW = secLiftLow.halfW, halfD = secLiftLow.halfD, topY = 4.90f };
+        PlatformRecord secLiftHigh = new PlatformRecord { name = secLiftLow.name, center = new Vector3(10.6f, 4.95f, 139.0f), halfW = secLiftLow.halfW, halfD = secLiftLow.halfD, topY = 4.95f };
         ValidateJump(log, "Z4 Secret Step 1 -> Secret Lift (low)", sec1, secLiftLow);
 
         PlatformRecord sec2 = CreateDiamondTerrace(secretRoot, "Z4_SecretTerrace_2", new Vector3(12.6f, 5.10f, 144.8f),
@@ -613,14 +616,15 @@ public static class Level06EclipseCitadelBuilder
         CreatePysankaSunCompass(root, new Vector3(0f, 3.05f, 173.4f), mats, meshes, 0.4f);
         ValidateJump(log, "Z4 Exit Dock -> Z5 Summit Approach", prev, approach);
 
-        // Vertical Golden-Obsidian Summit Lift
+        // Vertical Golden-Obsidian Summit Lift (generous dwell pause + nearly flush low stop!)
         PlatformRecord sumLiftLow = CreateMovingObsidianSlab(
             root, "Z5_SummitLift",
-            new Vector3(0.0f, 2.30f, 179.6f),
-            new[] { new Vector3(0.0f, 2.30f, 179.6f), new Vector3(0.0f, 4.70f, 179.6f) },
-            4.8f, 4.0f, 0.17f, mats.sunGold, mats, meshes
+            new Vector3(0.0f, 2.05f, 179.4f),
+            new[] { new Vector3(0.0f, 2.05f, 179.4f), new Vector3(0.0f, 4.80f, 179.4f) },
+            5.0f, 4.2f, 0.11f, mats.sunGold, mats, meshes,
+            waitSeconds: 1.35f
         );
-        PlatformRecord sumLiftHigh = new PlatformRecord { name = sumLiftLow.name, center = new Vector3(0.0f, 4.70f, 179.6f), halfW = sumLiftLow.halfW, halfD = sumLiftLow.halfD, topY = 4.70f };
+        PlatformRecord sumLiftHigh = new PlatformRecord { name = sumLiftLow.name, center = new Vector3(0.0f, 4.80f, 179.4f), halfW = sumLiftLow.halfW, halfD = sumLiftLow.halfD, topY = 4.80f };
         ValidateJump(log, "Z5 Summit Approach -> Summit Lift (low)", approach, sumLiftLow);
 
         // Gauntlet Spinner Terrace with fastest Rotating Eclipse Hazard Beam #5
@@ -833,10 +837,11 @@ public static class Level06EclipseCitadelBuilder
         float depth,
         float speed,
         EclipseMats mats,
-        EclipseMeshes meshes)
+        EclipseMeshes meshes,
+        float waitSeconds = 0.45f)
     {
         return CreateMovingPlatformCore(parent, name, startPos, waypoints, width, depth, speed,
-            mats.graniteSlab, mats.terracotta, mats.sunGold, mats, meshes);
+            waitSeconds, mats.graniteSlab, mats.terracotta, mats.sunGold, mats, meshes);
     }
 
     private static PlatformRecord CreateMovingObsidianSlab(
@@ -849,10 +854,11 @@ public static class Level06EclipseCitadelBuilder
         float speed,
         Material deckMat,
         EclipseMats mats,
-        EclipseMeshes meshes)
+        EclipseMeshes meshes,
+        float waitSeconds = 0.45f)
     {
         return CreateMovingPlatformCore(parent, name, startPos, waypoints, width, depth, speed,
-            deckMat, mats.bronzeTrim, mats.coronaGlow, mats, meshes);
+            waitSeconds, deckMat, mats.bronzeTrim, mats.coronaGlow, mats, meshes);
     }
 
     private static PlatformRecord CreateMovingPlatformCore(
@@ -863,6 +869,7 @@ public static class Level06EclipseCitadelBuilder
         float width,
         float depth,
         float speed,
+        float waitSeconds,
         Material deckMat,
         Material trimMat,
         Material accentMat,
@@ -884,13 +891,14 @@ public static class Level06EclipseCitadelBuilder
         col.center = new Vector3(0f, -0.26f, 0f);
 
         WaypointFollower wf = plat.AddComponent<WaypointFollower>();
-        AssignWaypointsAndSpeed(wf, wpObjs, speed);
+        AssignWaypointsAndSpeed(wf, wpObjs, speed, waitSeconds);
         plat.AddComponent<StickyPlatform>();
 
+        // Slightly fuller octagonal slab visual (0.56 vs 0.53) so flat sides cleanly enclose the collider perimeter
         CreateCustomMeshChild(plat.transform, "AstrolabeSlabBody", meshes.diamondSlab,
-            Vector3.zero, new Vector3(width * 0.53f, 0.54f, depth * 0.53f), deckMat);
+            Vector3.zero, new Vector3(width * 0.56f, 0.54f, depth * 0.56f), deckMat);
         CreateCustomMeshChild(plat.transform, "SlabUnderTrim", meshes.diamondSlab,
-            new Vector3(0f, -0.30f, 0f), new Vector3(width * 0.46f, 0.24f, depth * 0.46f), trimMat);
+            new Vector3(0f, -0.30f, 0f), new Vector3(width * 0.49f, 0.24f, depth * 0.49f), trimMat);
 
         // Explicit +0.03f vertical deck overlay
         PlaceDeckOverlay(plat.transform, "MovingSlabOverlay", Vector3.zero,
@@ -2678,7 +2686,7 @@ public static class Level06EclipseCitadelBuilder
         return objs;
     }
 
-    private static void AssignWaypointsAndSpeed(WaypointFollower wf, GameObject[] wpObjs, float speed)
+    private static void AssignWaypointsAndSpeed(WaypointFollower wf, GameObject[] wpObjs, float speed, float waitSeconds = 0f)
     {
         SerializedObject so = new SerializedObject(wf);
         SerializedProperty arr = so.FindProperty("waypoints");
@@ -2688,6 +2696,11 @@ public static class Level06EclipseCitadelBuilder
             arr.GetArrayElementAtIndex(i).objectReferenceValue = wpObjs[i];
         }
         so.FindProperty("speed").floatValue = speed;
+        SerializedProperty waitProp = so.FindProperty("waitAtWaypointSeconds");
+        if (waitProp != null)
+        {
+            waitProp.floatValue = waitSeconds;
+        }
         so.ApplyModifiedPropertiesWithoutUndo();
     }
 
