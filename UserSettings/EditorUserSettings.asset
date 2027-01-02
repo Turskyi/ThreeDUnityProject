@@ -6,28 +6,34 @@ EditorUserSettings:
   serializedVersion: 4
   m_ConfigSettings:
     RecentlyUsedSceneGuid-0:
-      value: 5603060551000b030c0c58704377081515151a7d7e2e24637d791830bab16c3c
+      value: 530806000304510c5d0a547a12770748434e417a7e7076667e2b1c62b0b16d3b
       flags: 0
     RecentlyUsedSceneGuid-1:
-      value: 5a5757560101590a5d0c0e24427b5d44434e4c7a7b7a23677f2b4565b7b5353a
+      value: 560256525751505e5b59582612775c11174e4f2b2f7c7e6374794532b5e3626e
       flags: 0
     RecentlyUsedSceneGuid-2:
-      value: 550555055d510f5d080d5d7143775a494f4e19727e7876632e7f4a32b0b86539
-      flags: 0
-    RecentlyUsedSceneGuid-3:
-      value: 5b5501075d545f0b5f0f5d2642775a1445164c7b7e7f23347e2b1967b5e3316a
-      flags: 0
-    RecentlyUsedSceneGuid-4:
-      value: 505305510604595f5b0a5d724477084344154c79297a226875791e37e7b06668
-      flags: 0
-    RecentlyUsedSceneGuid-5:
-      value: 5100550200545e095c5b5e2314775d41444f48732e2c27602f7a1965b5e2676c
-      flags: 0
-    RecentlyUsedSceneGuid-6:
       value: 52025507545450035e080e7b427707461415412e747a71342f2c4b37b0b2373c
       flags: 0
+    RecentlyUsedSceneGuid-3:
+      value: 5100550200545e095c5b5e2314775d41444f48732e2c27602f7a1965b5e2676c
+      flags: 0
+    RecentlyUsedSceneGuid-4:
+      value: 5b5501075d545f0b5f0f5d2642775a1445164c7b7e7f23347e2b1967b5e3316a
+      flags: 0
+    RecentlyUsedSceneGuid-5:
+      value: 505305510604595f5b0a5d724477084344154c79297a226875791e37e7b06668
+      flags: 0
+    RecentlyUsedSceneGuid-6:
+      value: 550555055d510f5d080d5d7143775a494f4e19727e7876632e7f4a32b0b86539
+      flags: 0
     RecentlyUsedSceneGuid-7:
-      value: 560256525751505e5b59582612775c11174e4f2b2f7c7e6374794532b5e3626e
+      value: 5a5757560101590a5d0c0e24427b5d44434e4c7a7b7a23677f2b4565b7b5353a
+      flags: 0
+    RecentlyUsedSceneGuid-8:
+      value: 5b040156540d0858590a5e7149775c48144f407f7a2974367f7f1b65b7e6373a
+      flags: 0
+    RecentlyUsedSceneGuid-9:
+      value: 5603060551000b030c0c58704377081515151a7d7e2e24637d791830bab16c3c
       flags: 0
     RecentlyUsedScenePath-0:
       value: 22424703114646680e0b0227036c6c111b07142f1f2b233e2867083debf42d
