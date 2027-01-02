@@ -16,6 +16,8 @@ A full 3D platformer game where players control Dim the hero in 360-degree 3D sp
 
 • Domain: [unitythreedgame.web.app](https://unitythreedgame.web.app);
 
+• macOS TestFlight Beta: [testflight.apple.com/join/xnCDEcG4](https://testflight.apple.com/join/xnCDEcG4);
+
 • CI/CD: [GitHub Actions](https://docs.github.com/en/actions) is used to deploy the updated game to [unitythreedgame.web.app](https://unitythreedgame.web.app) after every push to the main branch.
 
 ---
@@ -97,6 +99,13 @@ To update and release the live web version hosted on **[unitythreedgame.web.app]
    git push origin main
    ```
 2. GitHub Actions automatically deploys the compiled WebGL files in `build/` directly to **[unitythreedgame.web.app](https://unitythreedgame.web.app)** after every push to `main`!
+
+---
+
+## macOS TestFlight Beta Testing
+
+Join the public macOS beta on Apple TestFlight:
+👉 **[https://testflight.apple.com/join/xnCDEcG4](https://testflight.apple.com/join/xnCDEcG4)**
 
 ---
 
