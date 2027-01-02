@@ -1118,14 +1118,21 @@ public static class Level06EclipseCitadelBuilder
             veil.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        // Finish trigger using existing Finish.cs (buildIndex 6 + 1 = index 7 -> EndScreen.unity!)
+        // Finish trigger using existing Finish.cs targeting Level07 (also buildIndex 6 + 1 = index 7!)
         GameObject finish = new GameObject("Finish");
         finish.transform.SetParent(arch.transform, false);
         finish.transform.localPosition = new Vector3(0f, 2.1f, 0.2f);
         BoxCollider col = finish.AddComponent<BoxCollider>();
         col.isTrigger = true;
         col.size = new Vector3(6.2f, 4.2f, 3.0f);
-        finish.AddComponent<Finish>();
+        Finish finishComp = finish.AddComponent<Finish>();
+        SerializedObject fso = new SerializedObject(finishComp);
+        SerializedProperty targetProp = fso.FindProperty("targetSceneName");
+        if (targetProp != null)
+        {
+            targetProp.stringValue = "Level07";
+        }
+        fso.ApplyModifiedPropertiesWithoutUndo();
 
         // Sleek floating golden astrolabe diamond positioned cleanly beneath the eclipse disc (leaving the pitch-black eclipse orb pristine!)
         GameObject crown = CreateCustomMeshChild(finish.transform, "FinishSolarBeacon", meshes.starDiamond,
@@ -1803,6 +1810,7 @@ public static class Level06EclipseCitadelBuilder
             "Assets/Scenes/Level04.unity",
             "Assets/Scenes/Level05.unity",
             "Assets/Scenes/Level06.unity",
+            "Assets/Scenes/Level07.unity",
             "Assets/Scenes/EndScreen.unity"
         };
 
@@ -1819,19 +1827,20 @@ public static class Level06EclipseCitadelBuilder
             }
         }
         EditorBuildSettings.scenes = scenes.ToArray();
-        Debug.Log("[Level06EclipseCitadelBuilder] Updated EditorBuildSettings: Level06 at index 6, EndScreen at index 7.");
+        Debug.Log("[Level06EclipseCitadelBuilder] Updated EditorBuildSettings: Level06 at index 6, Level07 at index 7, EndScreen at index 8.");
     }
 
     private static void VerifyBuildIndexChain(List<string> log)
     {
         var scenes = EditorBuildSettings.scenes;
-        bool ok = scenes.Length == 8
+        bool ok = scenes.Length == 9
                   && scenes[5].path == "Assets/Scenes/Level05.unity" && scenes[5].enabled
                   && scenes[6].path == "Assets/Scenes/Level06.unity" && scenes[6].enabled
-                  && scenes[7].path == "Assets/Scenes/EndScreen.unity" && scenes[7].enabled;
+                  && scenes[7].path == "Assets/Scenes/Level07.unity" && scenes[7].enabled
+                  && scenes[8].path == "Assets/Scenes/EndScreen.unity" && scenes[8].enabled;
         if (ok)
         {
-            log.Add("OK BuildSettings Chain: Level05 (5) -> Level06 (6) -> EndScreen (7).");
+            log.Add("OK BuildSettings Chain: Level05 (5) -> Level06 (6) -> Level07 (7) -> EndScreen (8).");
         }
         else
         {

@@ -5783,6 +5783,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 03098a5cc764b4a36962199db83993aa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  targetSceneName: Level07
 --- !u!65 &33993873
 BoxCollider:
   m_ObjectHideFlags: 0
