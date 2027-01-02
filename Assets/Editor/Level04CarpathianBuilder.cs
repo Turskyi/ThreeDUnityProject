@@ -1643,6 +1643,7 @@ public static class Level04CarpathianBuilder
             "Assets/Scenes/Level02.unity",
             "Assets/Scenes/Level03.unity",
             "Assets/Scenes/Level04.unity",
+            "Assets/Scenes/Level05.unity",
             "Assets/Scenes/EndScreen.unity"
         };
 
@@ -1659,7 +1660,7 @@ public static class Level04CarpathianBuilder
             }
         }
         EditorBuildSettings.scenes = scenes.ToArray();
-        Debug.Log("[Level04CarpathianBuilder] Updated EditorBuildSettings: Level04 at index 4, EndScreen at index 5.");
+        Debug.Log("[Level04CarpathianBuilder] Updated EditorBuildSettings: Level04 at index 4, Level05 at index 5, EndScreen at index 6.");
     }
 
     private static void CaptureVerificationScreenshots(GameObject player)
