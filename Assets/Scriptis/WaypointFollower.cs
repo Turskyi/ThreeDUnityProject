@@ -2,48 +2,103 @@ using UnityEngine;
 
 public class WaypointFollower : MonoBehaviour
 {
-    [SerializeField] GameObject[] waypoints;
-    int currentWaypointIndex = 0;
+    [SerializeField] private GameObject[] waypoints;
+    private int currentWaypointIndex = 0;
 
-    [SerializeField] float speed = 1f;
-    [SerializeField] float waitAtWaypointSeconds = 0f;
+    [SerializeField] private float speed = 1f;
+    [SerializeField] private float waitAtWaypointSeconds = 0f;
 
-    float waitTimer = 0f;
+    private float waitTimer = 0f;
+    private Rigidbody platformBody;
 
-    void Update()
+    public Vector3 Velocity { get; private set; }
+
+    private void Start()
     {
-        if (waypoints == null || waypoints.Length == 0)
+        platformBody = GetComponent<Rigidbody>();
+    }
+
+    private void Update()
+    {
+        if (platformBody == null || !platformBody.isKinematic)
         {
-            return;
+            Move(Time.deltaTime);
         }
+    }
+
+    private void FixedUpdate()
+    {
+        if (platformBody != null && platformBody.isKinematic)
+        {
+            Move(Time.fixedDeltaTime);
+        }
+    }
+
+    private void Move(float deltaTime)
+    {
+        Velocity = Vector3.zero;
+        if (deltaTime <= 0f || waypoints == null || waypoints.Length == 0) return;
 
         if (waitTimer > 0f)
         {
-            waitTimer -= Time.deltaTime;
+            waitTimer -= deltaTime;
             return;
+        }
+
+        if (currentWaypointIndex < 0 || currentWaypointIndex >= waypoints.Length)
+        {
+            currentWaypointIndex = 0;
         }
 
         GameObject target = waypoints[currentWaypointIndex];
-        if (target == null)
-        {
-            return;
-        }
+        if (target == null) return;
 
-        if (Vector3.Distance(transform.position, target.transform.position) < 0.05f)
+        Vector3 currentPos = platformBody != null && platformBody.isKinematic
+            ? platformBody.position
+            : transform.position;
+        Vector3 targetPos = target.transform.position;
+        Vector3 startPos = currentPos;
+
+        if (Vector3.Distance(currentPos, targetPos) < 0.05f)
         {
-            transform.position = target.transform.position;
+            currentPos = targetPos;
             currentWaypointIndex = (currentWaypointIndex + 1) % waypoints.Length;
+
             if (waitAtWaypointSeconds > 0f)
             {
                 waitTimer = waitAtWaypointSeconds;
+                MoveTo(targetPos, startPos, deltaTime);
                 return;
             }
+
+            target = waypoints[currentWaypointIndex];
+            if (target == null)
+            {
+                MoveTo(targetPos, startPos, deltaTime);
+                return;
+            }
+
+            targetPos = target.transform.position;
         }
 
-        transform.position = Vector3.MoveTowards(
-            transform.position,
-            waypoints[currentWaypointIndex].transform.position,
-            speed * 10f * Time.deltaTime
+        Vector3 nextPos = Vector3.MoveTowards(
+            currentPos,
+            targetPos,
+            speed * 10f * deltaTime
         );
+        MoveTo(nextPos, startPos, deltaTime);
+    }
+
+    private void MoveTo(Vector3 nextPos, Vector3 startPos, float deltaTime)
+    {
+        Velocity = (nextPos - startPos) / deltaTime;
+        if (platformBody != null && platformBody.isKinematic)
+        {
+            platformBody.MovePosition(nextPos);
+        }
+        else
+        {
+            transform.position = nextPos;
+        }
     }
 }

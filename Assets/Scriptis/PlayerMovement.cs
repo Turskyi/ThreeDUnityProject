@@ -50,13 +50,22 @@ public class PlayerMovement : MonoBehaviour
         }
         currentInputDirection = inputDirection;
 
-        rigidbody.velocity = new Vector3(
+        bool grounded = IsGrounded();
+        WaypointFollower carrier = GetGroundCarrier();
+        Vector3 carrierVelocity = carrier != null ? carrier.Velocity : Vector3.zero;
+        float verticalVelocity = rigidbody.velocity.y;
+
+        Vector3 inputVelocity = new Vector3(
             inputDirection.x * movementSpeed,
-            rigidbody.velocity.y,
+            0f,
             inputDirection.z * movementSpeed
         );
 
-        bool grounded = IsGrounded();
+        rigidbody.velocity = new Vector3(
+            inputVelocity.x + carrierVelocity.x,
+            verticalVelocity,
+            inputVelocity.z + carrierVelocity.z
+        );
         bool nearLedge = !grounded && (Time.time - lastLedgeTouchTime) <= ledgeContactGrace;
 
         if (Input.GetButtonDown("Jump") && (grounded || nearLedge))
@@ -69,7 +78,7 @@ public class PlayerMovement : MonoBehaviour
         if (characterAnimator != null)
         {
             characterAnimator.UpdateMotion(
-                new Vector3(rigidbody.velocity.x, 0f, rigidbody.velocity.z),
+                inputVelocity,
                 rigidbody.velocity.y,
                 grounded,
                 Time.deltaTime
@@ -195,6 +204,37 @@ public class PlayerMovement : MonoBehaviour
                 lastLedgeMantleTime = Time.time;
             }
         }
+    }
+
+    private WaypointFollower GetGroundCarrier()
+    {
+        if (transform.parent != null)
+        {
+            StickyPlatform parentPlatform = transform.parent.GetComponent<StickyPlatform>();
+            if (parentPlatform != null)
+            {
+                return parentPlatform.GetComponent<WaypointFollower>();
+            }
+        }
+
+        if (groundCheck == null) return null;
+
+        Collider[] groundColliders = Physics.OverlapSphere(
+            groundCheck.position,
+            groundCheckRadius,
+            ground.value
+        );
+
+        foreach (Collider groundCollider in groundColliders)
+        {
+            StickyPlatform platform = groundCollider.GetComponentInParent<StickyPlatform>();
+            if (platform != null)
+            {
+                return platform.GetComponent<WaypointFollower>();
+            }
+        }
+
+        return null;
     }
 
     bool IsGrounded()

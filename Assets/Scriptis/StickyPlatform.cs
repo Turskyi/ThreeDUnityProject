@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[RequireComponent(typeof(Rigidbody))]
 public class StickyPlatform : MonoBehaviour
 {
     private const float TopLandingTolerance = 0.22f;
@@ -8,11 +9,21 @@ public class StickyPlatform : MonoBehaviour
     private void Awake()
     {
         platformCollider = GetComponent<Collider>();
+
+        Rigidbody platformBody = GetComponent<Rigidbody>();
+        if (platformBody == null)
+        {
+            platformBody = gameObject.AddComponent<Rigidbody>();
+        }
+
+        platformBody.isKinematic = true;
+        platformBody.useGravity = false;
+        platformBody.interpolation = RigidbodyInterpolation.Interpolate;
     }
 
     private bool IsPlayer(GameObject obj)
     {
-        return obj.CompareTag("Player") || obj.name == "Player" || obj.name == "DimPlayer";
+        return obj.CompareTag("Player") || obj.name.Contains("DimPlayer") || obj.name == "Player";
     }
 
     private bool IsPlayerStandingOnTop(Collision collision)
@@ -32,30 +43,37 @@ public class StickyPlatform : MonoBehaviour
         return collision.transform.position.y >= transform.position.y;
     }
 
+    private void AttachPlayer(Collision collision)
+    {
+        if (!isActiveAndEnabled || !IsPlayer(collision.gameObject) || !IsPlayerStandingOnTop(collision)) return;
+
+        Transform playerTransform = collision.gameObject.transform;
+        if (playerTransform.parent != transform)
+        {
+            playerTransform.SetParent(transform, true);
+        }
+    }
+
     private void OnCollisionEnter(Collision collision)
     {
-        if (!IsPlayer(collision.gameObject)) return;
-
-        if (IsPlayerStandingOnTop(collision))
-        {
-            collision.gameObject.transform.SetParent(transform);
-        }
+        AttachPlayer(collision);
     }
 
     private void OnCollisionStay(Collision collision)
     {
-        if (!IsPlayer(collision.gameObject)) return;
+        if (!isActiveAndEnabled || !IsPlayer(collision.gameObject)) return;
 
-        bool onTop = IsPlayerStandingOnTop(collision);
         Transform playerTransform = collision.gameObject.transform;
-
-        if (onTop && playerTransform.parent != transform)
+        if (IsPlayerStandingOnTop(collision))
         {
-            playerTransform.SetParent(transform);
+            if (playerTransform.parent != transform)
+            {
+                playerTransform.SetParent(transform, true);
+            }
         }
-        else if (!onTop && playerTransform.parent == transform)
+        else if (playerTransform.parent == transform)
         {
-            playerTransform.SetParent(null);
+            playerTransform.SetParent(null, true);
         }
     }
 
@@ -63,7 +81,29 @@ public class StickyPlatform : MonoBehaviour
     {
         if (IsPlayer(collision.gameObject) && collision.gameObject.transform.parent == transform)
         {
-            collision.gameObject.transform.SetParent(null);
+            collision.gameObject.transform.SetParent(null, true);
+        }
+    }
+
+    private void OnDisable()
+    {
+        DetachPlayers();
+    }
+
+    private void OnDestroy()
+    {
+        DetachPlayers();
+    }
+
+    private void DetachPlayers()
+    {
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = transform.GetChild(i);
+            if (IsPlayer(child.gameObject))
+            {
+                child.SetParent(null, true);
+            }
         }
     }
 }
