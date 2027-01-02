@@ -74,22 +74,29 @@ Once Unity finishes building:
 
 To update and release the live web version hosted on **[unitythreedgame.web.app](https://unitythreedgame.web.app)**:
 
-1. **Build WebGL in Unity:**
-   * Open the project in **Unity Editor**.
-   * Go to **File > Build Settings...**
-   * Select **WebGL** under Platform.
-   * Click **Build** and choose the `build/` directory in the project root.
+### Step 1: Build WebGL in Unity (Standard Native Build)
+1. Open Unity Editor and go to **File > Build Settings...**
+2. Select **WebGL** under **Platform** (click *Switch Platform* if needed).
+3. Ensure all campaign scenes (`StartScreen`, `Level01` through `Level08`, `EndScreen`) are checked in **Scenes In Build**.
+4. Click **Build** and choose the `build/` directory in the project root.
 
-2. **Commit & Push Updated WebGL Build:**
+### Step 2: Deploy to Firebase Hosting
+1. Open terminal in the project root and run:
+   ```bash
+   npx -y firebase-tools@latest deploy --only hosting
+   ```
+2. Your updated game is live at **[unitythreedgame.web.app](https://unitythreedgame.web.app)**!
+
+---
+
+### Alternative: Automated CI/CD Deployment (GitHub Actions)
+1. Commit & push the updated `build/` files:
    ```bash
    git add build/
    git commit -m "Update WebGL build for Firebase Hosting"
    git push origin main
    ```
-
-3. **Automated CI/CD Deployment:**
-   * GitHub Actions automatically deploys the compiled WebGL files in `build/` directly to **[unitythreedgame.web.app](https://unitythreedgame.web.app)** after every push to `main`!
-   * **GitHub Secrets Configuration:** Firebase has deprecated legacy `FIREBASE_TOKEN` auth in favor of Service Account authentication. Ensure your GitHub Repository Secret `GCP_SA_KEY` or `FIREBASE_SERVICE_ACCOUNT` contains the Firebase Service Account Key JSON with *Firebase Hosting Admin* role permissions.
+2. GitHub Actions automatically deploys the compiled WebGL files in `build/` directly to **[unitythreedgame.web.app](https://unitythreedgame.web.app)** after every push to `main`!
 
 ---
 
